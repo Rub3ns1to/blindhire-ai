@@ -183,20 +183,72 @@ export function deleteOffer(store, offerId) {
   return store;
 }
 
+function compactResultForStorage(result, sourceFilename = '') {
+  const copy = { ...result };
+  if (copy.local_input && typeof copy.local_input === 'object') {
+    const { raw_preview: _drop, ...restLocal } = copy.local_input;
+    copy.local_input = restLocal;
+  }
+  copy.source_filename = sourceFilename || copy.source_filename || '';
+  copy.evaluated_at = copy.evaluated_at || copy.timestamp || new Date().toISOString();
+  return copy;
+}
+
 export function addCandidateToOffer(store, offerId, result, sourceFilename = '') {
   const offer = store.offers.find((o) => o.id === offerId);
   if (!offer) return;
+  const existing = (offer.candidates || []).find(
+    (c) => c.candidate_id === result.candidate_id
+  );
   const enriched = {
-    ...result,
-    source_filename: sourceFilename || result.source_filename || '',
-    evaluated_at: result.timestamp || new Date().toISOString(),
-    identity_revealed: false
+    ...compactResultForStorage(result, sourceFilename),
+    identity_revealed: existing ? Boolean(existing.identity_revealed) : false,
+    selected_for_interview: existing ? Boolean(existing.selected_for_interview) : false
   };
   offer.candidates = [
     enriched,
     ...(offer.candidates || []).filter((c) => c.candidate_id !== enriched.candidate_id)
   ];
   saveStore(store);
+}
+
+export function mergeBatchResultsIntoOffer(store, offerId, results = []) {
+  const offer = store.offers.find((o) => o.id === offerId);
+  if (!offer || !Array.isArray(results) || !results.length) return 0;
+
+  const byId = new Map();
+  for (const c of offer.candidates || []) {
+    byId.set(c.candidate_id, c);
+  }
+
+  let addedCount = 0;
+  for (const res of results) {
+    if (!res || !res.candidate_id) continue;
+    const prev = byId.get(res.candidate_id);
+    if (!prev) addedCount += 1;
+    byId.set(res.candidate_id, {
+      ...compactResultForStorage(res, res.source_filename),
+      identity_revealed: prev ? Boolean(prev.identity_revealed) : false,
+      selected_for_interview: prev ? Boolean(prev.selected_for_interview) : false
+    });
+  }
+
+  offer.candidates = Array.from(byId.values());
+  saveStore(store);
+  return addedCount;
+}
+
+export function setCandidateSelected(store, offerId, candidateId, selected) {
+  const offer = store.offers.find((o) => o.id === offerId);
+  if (!offer) return null;
+  const target = (offer.candidates || []).find((c) => c.candidate_id === candidateId);
+  if (!target) return null;
+  target.selected_for_interview = Boolean(selected);
+  if (target.selected_for_interview) {
+    target.identity_revealed = true;
+  }
+  saveStore(store);
+  return target;
 }
 
 export function setCandidateIdentityRevealed(store, offerId, candidateId, revealed) {

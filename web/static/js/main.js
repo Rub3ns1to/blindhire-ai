@@ -1,18 +1,27 @@
 /**
- * Main controller for BlindHire AI (Offer-first workflow, LinkedIn import/sharing, Batch up to 10 CVs).
+ * Main controller for BlindHire AI (100-CV background batch queue, Redis polling, ETA, blind mode).
  */
 
-import { fetchHealth, fetchSamples, importLinkedinOffer, screenCandidate } from './api.js';
 import {
-  addCandidateToOffer,
+  cancelBatchJob,
+  createBatchJob,
+  fetchBatchJob,
+  fetchHealth,
+  fetchRecentBatches,
+  fetchSamples,
+  importLinkedinOffer
+} from './api.js';
+import {
   clearOfferCandidates,
   createOffer,
   deleteOffer,
   encodeShareOfferUrl,
   getActiveOffer,
   loadStore,
+  mergeBatchResultsIntoOffer,
   removeCandidateFromOffer,
   setCandidateIdentityRevealed,
+  setCandidateSelected,
   setOfferIdentitiesRevealed,
   updateActiveOffer
 } from './offers.js';
@@ -20,13 +29,16 @@ import { FALLBACK_DEMO_CVS, OFFER_PRESETS } from './presets.js';
 import {
   closeInspectionDrawer,
   openInspectionDrawer,
+  renderBackgroundJobProgress,
   renderBatchQueue,
   renderOfferCandidatesTable,
   renderOffersSidebar,
   switchDrawerTab
 } from './renderer.js';
 
-const MAX_BATCH = 10;
+const MAX_BATCH = 100;
+const ACTIVE_JOBS_KEY = 'blindhire_active_job_ids_v1';
+const POLL_INTERVAL_MS = 2500;
 
 const initial = loadStore();
 
@@ -34,11 +46,32 @@ const state = {
   store: initial.store,
   samples: FALLBACK_DEMO_CVS,
   queue: [],
-  isRunning: false,
-  abortController: null,
+  isSubmitting: false,
+  activeJobId: null,
+  pollTimer: null,
   offerCollapsed: false,
   inspectedCandidateId: null
 };
+
+function loadTrackedJobIds() {
+  try {
+    const raw = localStorage.getItem(ACTIVE_JOBS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function trackJobId(jobId) {
+  const current = loadTrackedJobIds().filter((id) => id !== jobId);
+  const next = [jobId, ...current].slice(0, 10);
+  try {
+    localStorage.setItem(ACTIVE_JOBS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 function setStatusPill(ok, text, warn = false) {
   const pill = document.getElementById('system-status-pill');
@@ -80,13 +113,16 @@ async function refreshHealth() {
     const h = await fetchHealth();
     const ollamaReady = Boolean(h.ollama?.reachable && h.ollama?.model_ready);
     const n8nReady = Boolean(h.n8n?.reachable);
+    const redisReady = Boolean(h.redis_queue?.reachable);
     const cloudReady = Boolean(h.cloud?.openrouter_configured);
 
-    if (ollamaReady && n8nReady) {
+    if (ollamaReady && n8nReady && redisReady) {
       setStatusPill(
         true,
-        cloudReady ? 'Sistema listo · IA Híbrida + RGPD' : 'Sistema listo · IA Local + RGPD'
+        cloudReady ? 'Sistema listo · IA Híbrida + Cola Redis' : 'Sistema listo · IA Local + Cola Redis'
       );
+    } else if (ollamaReady && n8nReady) {
+      setStatusPill(true, 'Sistema listo · RGPD activo', true);
     } else if (n8nReady || h.ollama?.reachable) {
       setStatusPill(false, 'Revisar Ollama o n8n', true);
     } else {
@@ -121,34 +157,43 @@ function syncSidebarAndTable() {
   const offer = getActiveOffer(state.store);
   renderOffersSidebar(state.store, {
     onSelect: (offerId) => {
-      if (state.isRunning) {
-        showToast('Detén o espera a que termine el lote actual antes de cambiar de oferta.', 'error');
-        return;
-      }
       state.store.activeOfferId = offerId;
       updateActiveOffer(state.store, {});
       syncOfferEditor();
       syncSidebarAndTable();
     },
     onDelete: (offerId) => {
-      if (state.isRunning) return;
       deleteOffer(state.store, offerId);
       syncOfferEditor();
       syncSidebarAndTable();
     }
   });
 
-  const minScore = Number(document.getElementById('filter-score').value || 0);
+  const filterValue = document.getElementById('filter-score').value || '0';
   const query = document.getElementById('filter-search').value || '';
   const sortBy = document.getElementById('filter-sort').value || 'score_desc';
 
   renderOfferCandidatesTable(offer, {
-    minScore,
+    filterValue,
     query,
     sortBy,
     onInspect: (candidateResult) => {
       state.inspectedCandidateId = candidateResult.candidate_id;
-      openInspectionDrawer(candidateResult);
+      openInspectionDrawer(candidateResult, { offerTitle: offer.title });
+    },
+    onToggleSelect: (candidateId) => {
+      const current = (offer.candidates || []).find((c) => c.candidate_id === candidateId);
+      if (!current) return;
+      const updated = setCandidateSelected(
+        state.store,
+        offer.id,
+        candidateId,
+        !current.selected_for_interview
+      );
+      if (updated && state.inspectedCandidateId === candidateId) {
+        openInspectionDrawer(updated, { preserveTab: true, offerTitle: offer.title });
+      }
+      syncSidebarAndTable();
     },
     onRemoveCandidate: (candidateId) => {
       removeCandidateFromOffer(state.store, offer.id, candidateId);
@@ -163,32 +208,26 @@ function syncSidebarAndTable() {
 
 function syncQueueUI() {
   renderBatchQueue(state.queue, {
-    isRunning: state.isRunning,
+    isSubmitting: state.isSubmitting,
+    maxBatch: MAX_BATCH,
     onRemove: (itemId) => {
       state.queue = state.queue.filter((q) => q.id !== itemId);
       syncQueueUI();
     }
   });
 
-  const pendingCount = state.queue.filter((q) => q.status === 'pending' || q.status === 'error').length;
   const runBtn = document.getElementById('btn-run-batch');
-  const stopBtn = document.getElementById('btn-stop-batch');
   const clearQueueBtn = document.getElementById('btn-clear-queue');
 
-  runBtn.disabled = state.isRunning || pendingCount === 0;
-  clearQueueBtn.disabled = state.isRunning || state.queue.length === 0;
-  if (state.isRunning) {
-    stopBtn.classList.remove('hidden');
-  } else {
-    stopBtn.classList.add('hidden');
-  }
+  runBtn.disabled = state.isSubmitting || state.queue.length === 0;
+  clearQueueBtn.disabled = state.isSubmitting || state.queue.length === 0;
 }
 
 function addItemsToQueue(newItems) {
   hideToast();
   const available = MAX_BATCH - state.queue.length;
   if (available <= 0) {
-    showToast(`Ya tienes el máximo de ${MAX_BATCH} CVs en la cola. Evalúa o limpia la cola antes de añadir más.`, 'error');
+    showToast(`Ya alcanzaste el límite máximo de ${MAX_BATCH} CVs por lote.`, 'error');
     return;
   }
 
@@ -198,15 +237,12 @@ function addItemsToQueue(newItems) {
       id: `q_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       label: item.label,
       file: item.file || null,
-      cvText: item.cvText || '',
-      status: 'pending',
-      score: null,
-      error: ''
+      cvText: item.cvText || ''
     });
   }
 
   if (newItems.length > available) {
-    showToast(`Se añadieron ${slice.length} CVs (límite máximo de ${MAX_BATCH} por lote).`, 'info');
+    showToast(`Se prepararon ${slice.length} CVs (límite máximo de ${MAX_BATCH} por lote).`, 'info');
   }
   syncQueueUI();
 }
@@ -221,93 +257,144 @@ function handlePdfFiles(fileList) {
   addItemsToQueue(pdfs.map((f) => ({ label: f.name, file: f })));
 }
 
-async function runBatchEvaluation() {
+function stopPolling() {
+  if (state.pollTimer !== null) {
+    clearTimeout(state.pollTimer);
+    state.pollTimer = null;
+  }
+}
+
+async function pollJobOnce(jobId) {
+  try {
+    const job = await fetchBatchJob(jobId);
+    renderBackgroundJobProgress(job);
+
+    if (Array.isArray(job.results) && job.results.length) {
+      const targetOfferId = job.offer_id || getActiveOffer(state.store).id;
+      const added = mergeBatchResultsIntoOffer(state.store, targetOfferId, job.results);
+      if (added > 0) {
+        syncSidebarAndTable();
+      }
+    }
+
+    if (job.status === 'queued' || job.status === 'running') {
+      state.activeJobId = jobId;
+      state.pollTimer = setTimeout(() => pollJobOnce(jobId), POLL_INTERVAL_MS);
+    } else {
+      state.activeJobId = null;
+      stopPolling();
+      syncSidebarAndTable();
+      if (job.status === 'completed') {
+        showToast(
+          `Lote finalizado en segundo plano: ${job.completed} CV(s) clasificados para "${job.offer_title || 'la oferta'}".`,
+          job.errors > 0 ? 'info' : 'success'
+        );
+      } else if (job.status === 'cancelled') {
+        showToast(`Lote detenido. Se conservaron ${job.completed || 0} CV(s) ya evaluados.`, 'info');
+      }
+    }
+  } catch (err) {
+    // Retry gently on transient network blips while tab wakes up
+    state.pollTimer = setTimeout(() => pollJobOnce(jobId), 4000);
+  }
+}
+
+function startPolling(jobId) {
+  stopPolling();
+  state.activeJobId = jobId;
+  trackJobId(jobId);
+  pollJobOnce(jobId);
+}
+
+async function syncRecentBatchesOnBoot() {
+  try {
+    const data = await fetchRecentBatches();
+    const batches = Array.isArray(data.batches) ? data.batches : [];
+    if (!batches.length) return;
+
+    let anyMerged = false;
+    let activeJob = null;
+
+    for (const job of batches) {
+      if (Array.isArray(job.results) && job.results.length) {
+        const added = mergeBatchResultsIntoOffer(state.store, job.offer_id, job.results);
+        if (added > 0) anyMerged = true;
+      }
+      if (!activeJob && (job.status === 'queued' || job.status === 'running')) {
+        activeJob = job;
+      }
+    }
+
+    if (anyMerged) {
+      syncSidebarAndTable();
+      showToast('Se sincronizaron resultados completados en segundo plano mientras no estabas.', 'success');
+    }
+
+    if (activeJob) {
+      renderBackgroundJobProgress(activeJob);
+      startPolling(activeJob.job_id);
+    }
+  } catch {
+    // Ignore if backend batch list not reachable yet
+  }
+}
+
+async function submitBatchInBackground() {
   const offer = getActiveOffer(state.store);
   const fullOfferText = `${(offer.title || '').trim()}\n\n${(offer.description || '').trim()}`.trim();
 
   if (!offer.description?.trim()) {
-    showToast('Antes de evaluar CVs, configura o pega la descripción de la oferta en el Paso 1.', 'error');
+    showToast('Antes de enviar el lote, configura o pega la descripción de la oferta en el Paso 1.', 'error');
     return;
   }
 
-  const targets = state.queue.filter((q) => q.status === 'pending' || q.status === 'error');
-  if (!targets.length) {
-    showToast('No hay CVs pendientes en la cola.', 'error');
+  if (!state.queue.length) {
+    showToast('Añade al menos 1 CV antes de iniciar.', 'error');
     return;
   }
 
   hideToast();
-  state.isRunning = true;
-  state.abortController = new AbortController();
+  state.isSubmitting = true;
   syncQueueUI();
 
-  const progressBox = document.getElementById('batch-progress-box');
-  const progressBar = document.getElementById('batch-progress-bar');
-  const progressText = document.getElementById('batch-progress-text');
-  progressBox.classList.remove('hidden');
+  const files = [];
+  const textItems = [];
+  for (const item of state.queue) {
+    if (item.file) {
+      files.push(item.file);
+    } else if (item.cvText) {
+      textItems.push({ label: item.label, content: item.cvText });
+    }
+  }
 
   const forceLocal = document.getElementById('force-local-fallback').checked;
   const evaluatorMode = forceLocal ? 'local_fallback' : 'auto';
 
-  let completed = 0;
-  let errors = 0;
+  try {
+    const job = await createBatchJob({
+      offerId: offer.id,
+      offerTitle: offer.title || 'Oferta actual',
+      jobOffer: fullOfferText,
+      evaluatorMode,
+      files,
+      textItems
+    });
 
-  for (let i = 0; i < targets.length; i += 1) {
-    if (state.abortController.signal.aborted) break;
-
-    const item = targets[i];
-    item.status = 'processing';
-    item.error = '';
+    // Clear staged filenames immediately so nothing remains visible in UI
+    state.queue = [];
     syncQueueUI();
-
-    progressText.textContent = `Analizando CV ${i + 1} de ${targets.length}: ${item.label} (anonimizando y evaluando sin sesgos...)`;
-    progressBar.style.width = `${Math.round((i / targets.length) * 100)}%`;
-
-    try {
-      const result = await screenCandidate({
-        file: item.file,
-        cvText: item.cvText,
-        jobOffer: fullOfferText,
-        evaluatorMode,
-        signal: state.abortController.signal
-      });
-
-      item.status = 'done';
-      item.score = result.rehydrated_verdict?.score ?? null;
-      completed += 1;
-
-      addCandidateToOffer(state.store, offer.id, result, item.label);
-      syncSidebarAndTable();
-    } catch (err) {
-      if (err?.name === 'AbortError') {
-        item.status = 'pending';
-        break;
-      }
-      item.status = 'error';
-      item.error = err?.message || 'Error al procesar CV';
-      errors += 1;
-    }
-
+    renderBackgroundJobProgress(job);
+    showToast(
+      `Lote de ${job.total} CV(s) enviado a la cola en segundo plano (orden aleatorio). Puedes cerrar la pestaña si lo deseas.`,
+      'info'
+    );
+    startPolling(job.job_id);
+  } catch (err) {
+    showToast(err?.message || 'Error al enviar el lote al servidor.', 'error');
+  } finally {
+    state.isSubmitting = false;
     syncQueueUI();
   }
-
-  const wasAborted = state.abortController.signal.aborted;
-  progressBar.style.width = wasAborted ? progressBar.style.width : '100%';
-  state.isRunning = false;
-  state.abortController = null;
-  syncQueueUI();
-
-  if (wasAborted) {
-    showToast(`Evaluación detenida. Se completaron ${completed} CV(s) en esta oferta.`, 'info');
-  } else if (errors > 0) {
-    showToast(`Lote finalizado: ${completed} evaluados y ${errors} con error (pasa el ratón por "Error" para ver el motivo).`, 'error');
-  } else {
-    showToast(`Lote completado: ${completed} CV(s) anonimizados y clasificados para "${offer.title}".`, 'success');
-  }
-
-  setTimeout(() => {
-    if (!state.isRunning) progressBox.classList.add('hidden');
-  }, 2500);
 }
 
 function setOfferCollapsed(collapsed) {
@@ -328,9 +415,7 @@ function setOfferCollapsed(collapsed) {
 }
 
 function bindEvents() {
-  // New Offer
   document.getElementById('btn-new-offer').addEventListener('click', () => {
-    if (state.isRunning) return;
     hideToast();
     createOffer(state.store, { title: 'Nueva oferta de empleo', description: '' });
     setOfferCollapsed(false);
@@ -339,7 +424,6 @@ function bindEvents() {
     document.getElementById('offer-title-input').focus();
   });
 
-  // Offer Preset selector
   document.getElementById('offer-preset-select').addEventListener('change', (e) => {
     const key = e.target.value;
     const preset = OFFER_PRESETS[key];
@@ -353,7 +437,6 @@ function bindEvents() {
     syncSidebarAndTable();
   });
 
-  // Auto-save Title & Description edits on active offer
   document.getElementById('offer-title-input').addEventListener('input', (e) => {
     updateActiveOffer(state.store, { title: e.target.value });
     document.getElementById('offer-summary-title').textContent = e.target.value || 'Sin título';
@@ -368,7 +451,6 @@ function bindEvents() {
     setOfferCollapsed(!state.offerCollapsed);
   });
 
-  // Import from LinkedIn
   document.getElementById('btn-import-linkedin').addEventListener('click', async () => {
     const urlInput = document.getElementById('linkedin-url-input');
     const url = urlInput.value.trim();
@@ -405,7 +487,6 @@ function bindEvents() {
     }
   });
 
-  // Share Offer Link
   const handleShareOffer = async () => {
     const offer = getActiveOffer(state.store);
     if (!offer.description?.trim()) {
@@ -415,7 +496,7 @@ function bindEvents() {
     const shareUrl = encodeShareOfferUrl(offer);
     try {
       await navigator.clipboard.writeText(shareUrl);
-      showToast('Enlace de la oferta copiado al portapapeles. Compártelo con tu equipo de selección.', 'success');
+      showToast('Enlace de la oferta copiado al portapapeles.', 'success');
     } catch {
       window.prompt('Copia este enlace para compartir la oferta:', shareUrl);
     }
@@ -423,7 +504,6 @@ function bindEvents() {
   document.getElementById('btn-share-offer').addEventListener('click', handleShareOffer);
   document.getElementById('btn-share-offer-top').addEventListener('click', handleShareOffer);
 
-  // CV Input Mode Tabs (PDFs vs Text)
   const tabPdfBtn = document.getElementById('cv-tab-pdf');
   const tabTxtBtn = document.getElementById('cv-tab-txt');
   const panelPdf = document.getElementById('cv-panel-pdf');
@@ -443,7 +523,6 @@ function bindEvents() {
     panelPdf.classList.add('hidden');
   });
 
-  // PDF Dropzone & Multi-file input
   const dropzone = document.getElementById('pdf-dropzone');
   const pdfInput = document.getElementById('pdf-input');
 
@@ -465,7 +544,6 @@ function bindEvents() {
     pdfInput.value = '';
   });
 
-  // Add pasted text CV to queue
   document.getElementById('btn-add-text-cv').addEventListener('click', () => {
     const textarea = document.getElementById('cv-text-input');
     const text = textarea.value.trim();
@@ -473,12 +551,11 @@ function bindEvents() {
       showToast('Pega primero el texto del CV.', 'error');
       return;
     }
-    const firstLine = text.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || 'CV pegado';
+    const firstLine = text.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || 'cv_pegado.txt';
     addItemsToQueue([{ label: firstLine.slice(0, 40), cvText: text }]);
     textarea.value = '';
   });
 
-  // Load 3 demo CVs into batch queue
   document.getElementById('btn-load-samples').addEventListener('click', () => {
     addItemsToQueue(
       state.samples.map((s) => ({
@@ -488,20 +565,24 @@ function bindEvents() {
     );
   });
 
-  // Queue controls
   document.getElementById('btn-clear-queue').addEventListener('click', () => {
-    if (state.isRunning) return;
+    if (state.isSubmitting) return;
     state.queue = [];
     syncQueueUI();
   });
-  document.getElementById('btn-run-batch').addEventListener('click', runBatchEvaluation);
-  document.getElementById('btn-stop-batch').addEventListener('click', () => {
-    if (state.abortController) {
-      state.abortController.abort();
+
+  document.getElementById('btn-run-batch').addEventListener('click', submitBatchInBackground);
+
+  document.getElementById('btn-stop-batch').addEventListener('click', async () => {
+    if (!state.activeJobId) return;
+    try {
+      await cancelBatchJob(state.activeJobId);
+      showToast('Solicitada cancelación del lote tras finalizar el CV en curso...', 'info');
+    } catch (err) {
+      showToast(err?.message || 'No se pudo cancelar el lote.', 'error');
     }
   });
 
-  // Candidate table filters & clear offer candidates
   document.getElementById('filter-score').addEventListener('change', syncSidebarAndTable);
   document.getElementById('filter-sort').addEventListener('change', syncSidebarAndTable);
   document.getElementById('filter-search').addEventListener('input', syncSidebarAndTable);
@@ -528,12 +609,28 @@ function bindEvents() {
     setOfferIdentitiesRevealed(state.store, offer.id, { minScore: 0, revealed: false });
     if (state.inspectedCandidateId) {
       const updated = (offer.candidates || []).find((c) => c.candidate_id === state.inspectedCandidateId);
-      if (updated) openInspectionDrawer(updated, { preserveTab: true });
+      if (updated) openInspectionDrawer(updated, { preserveTab: true, offerTitle: offer.title });
     }
     syncSidebarAndTable();
   });
 
-  // Inspection Drawer events
+  document.getElementById('btn-select-drawer-candidate').addEventListener('click', () => {
+    if (!state.inspectedCandidateId) return;
+    const offer = getActiveOffer(state.store);
+    const current = (offer.candidates || []).find((c) => c.candidate_id === state.inspectedCandidateId);
+    if (!current) return;
+    const updated = setCandidateSelected(
+      state.store,
+      offer.id,
+      current.candidate_id,
+      !current.selected_for_interview
+    );
+    if (updated) {
+      openInspectionDrawer(updated, { preserveTab: true, offerTitle: offer.title });
+      syncSidebarAndTable();
+    }
+  });
+
   document.getElementById('btn-toggle-drawer-identity').addEventListener('click', () => {
     if (!state.inspectedCandidateId) return;
     const offer = getActiveOffer(state.store);
@@ -546,10 +643,11 @@ function bindEvents() {
       !current.identity_revealed
     );
     if (updated) {
-      openInspectionDrawer(updated, { preserveTab: true });
+      openInspectionDrawer(updated, { preserveTab: true, offerTitle: offer.title });
       syncSidebarAndTable();
     }
   });
+
   document.getElementById('btn-close-drawer').addEventListener('click', () => {
     state.inspectedCandidateId = null;
     closeInspectionDrawer();
@@ -588,10 +686,10 @@ async function init() {
   syncQueueUI();
 
   if (initial.importedFromLink) {
-    showToast('Oferta compartida cargada. Ya puedes subir hasta 10 CVs para evaluarlos contra este puesto.', 'success');
+    showToast('Oferta compartida cargada. Ya puedes subir hasta 100 CVs para evaluarlos contra este puesto.', 'success');
   }
 
-  await Promise.all([refreshHealth(), loadSamples()]);
+  await Promise.all([refreshHealth(), loadSamples(), syncRecentBatchesOnBoot()]);
 }
 
 init();

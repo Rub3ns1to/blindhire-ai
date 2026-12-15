@@ -1,5 +1,5 @@
 /**
- * HTTP client wrapper against FastAPI BFF (/api/health, /api/samples, /api/import-linkedin, /api/screen).
+ * HTTP client wrapper against FastAPI BFF (/api/health, /api/samples, /api/import-linkedin, /api/batches).
  */
 
 export async function fetchHealth() {
@@ -31,36 +31,64 @@ export async function importLinkedinOffer(url) {
   return data;
 }
 
-export async function screenCandidate({ file, cvText, jobOffer, evaluatorMode, signal }) {
-  let response;
+export async function createBatchJob({
+  offerId,
+  offerTitle,
+  jobOffer,
+  evaluatorMode,
+  files = [],
+  textItems = []
+}) {
+  const formData = new FormData();
+  formData.append('offer_id', offerId);
+  formData.append('offer_title', offerTitle);
+  formData.append('job_offer', jobOffer);
+  formData.append('evaluator_mode', evaluatorMode);
 
-  if (file) {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('job_offer', jobOffer);
-    formData.append('evaluator_mode', evaluatorMode);
-
-    response = await fetch('/api/screen', {
-      method: 'POST',
-      body: formData,
-      signal
-    });
-  } else {
-    response = await fetch('/api/screen', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        cv_text: cvText,
-        job_offer: jobOffer,
-        evaluator_mode: evaluatorMode
-      }),
-      signal
-    });
+  for (const file of files) {
+    formData.append('files', file);
+  }
+  if (textItems.length) {
+    formData.append('text_items', JSON.stringify(textItems));
   }
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.detail || `Error HTTP ${response.status}`);
+  const res = await fetch('/api/batches', {
+    method: 'POST',
+    body: formData
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `Error al crear lote (${res.status})`);
+  }
+  return data;
+}
+
+export async function fetchBatchJob(jobId) {
+  const res = await fetch(`/api/batches/${encodeURIComponent(jobId)}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `Error al consultar lote (${res.status})`);
+  }
+  return data;
+}
+
+export async function fetchRecentBatches(offerId = '') {
+  const params = new URLSearchParams({ include_results: 'true' });
+  if (offerId) params.set('offer_id', offerId);
+  const res = await fetch(`/api/batches?${params.toString()}`);
+  if (!res.ok) {
+    throw new Error(`Error al sincronizar lotes (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function cancelBatchJob(jobId) {
+  const res = await fetch(`/api/batches/${encodeURIComponent(jobId)}/cancel`, {
+    method: 'POST'
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `No se pudo cancelar el lote (${res.status})`);
   }
   return data;
 }

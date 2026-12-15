@@ -16,6 +16,13 @@ class Settings:
     openrouter_configured: bool
     openrouter_model: str
     sample_cvs_dir: Path
+    redis_host: str
+    redis_port: int
+    redis_password: str
+    redis_jobs_db: int
+    max_batch_size: int
+    batch_job_ttl: int
+    batch_tmp_dir: Path
 
 
 def load_settings() -> Settings:
@@ -41,4 +48,11 @@ def load_settings() -> Settings:
             "OPENROUTER_MODEL", "openai/gpt-4o-mini"
         ).strip(),
         sample_cvs_dir=samples_dir,
+        redis_host=os.getenv("REDIS_HOST", "redis").strip(),
+        redis_port=int(os.getenv("REDIS_PORT", "6379")),
+        redis_password=os.getenv("REDIS_PASSWORD", "").strip(),
+        redis_jobs_db=int(os.getenv("REDIS_JOBS_DB", "1")),
+        max_batch_size=int(os.getenv("MAX_BATCH_SIZE", "100")),
+        batch_job_ttl=int(os.getenv("BATCH_JOB_TTL", "86400")),
+        batch_tmp_dir=Path(os.getenv("BATCH_TMP_DIR", "/tmp/blindhire_batches")),
     )

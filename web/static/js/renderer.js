@@ -76,30 +76,113 @@ export function renderOffersSidebar(store, { onSelect, onDelete }) {
   }
 }
 
-export function renderBatchQueue(queue, { isRunning, onRemove }) {
+export function formatEta(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds || 0)));
+  if (s === 0) return 'Finalizando...';
+  if (s < 60) return `~${s} s restantes`;
+  const mins = Math.floor(s / 60);
+  const remS = s % 60;
+  if (mins < 60) {
+    return remS >= 15 && mins < 5 ? `~${mins} min ${remS} s restantes` : `~${mins} min restantes`;
+  }
+  const hrs = Math.floor(mins / 60);
+  const remM = mins % 60;
+  return `~${hrs} h ${remM} min restantes`;
+}
+
+export function renderBackgroundJobProgress(job) {
+  const box = document.getElementById('batch-progress-box');
+  const spinner = document.getElementById('batch-progress-spinner');
+  const textEl = document.getElementById('batch-progress-text');
+  const countsEl = document.getElementById('batch-progress-counts');
+  const etaEl = document.getElementById('batch-progress-eta');
+  const barEl = document.getElementById('batch-progress-bar');
+  const subEl = document.getElementById('batch-progress-sub');
+  const errEl = document.getElementById('batch-progress-errors');
+  const stopBtn = document.getElementById('btn-stop-batch');
+
+  if (!job) {
+    box.classList.add('hidden');
+    stopBtn.classList.add('hidden');
+    return;
+  }
+
+  box.classList.remove('hidden');
+  const isActive = job.status === 'queued' || job.status === 'running';
+  spinner.classList.toggle('hidden', !isActive);
+  stopBtn.classList.toggle('hidden', !isActive);
+
+  const total = Number(job.total || 0);
+  const processed = Number(job.processed || 0);
+  const pct = Number(job.progress_pct || 0);
+  const errors = Number(job.errors || 0);
+
+  countsEl.textContent = `${processed} / ${total} CVs · ${pct} %`;
+  barEl.style.width = `${pct}%`;
+
+  if (job.status === 'queued') {
+    textEl.textContent = 'Lote en cola en el servidor (orden aleatorio)...';
+    etaEl.textContent = formatEta(job.eta_seconds);
+  } else if (job.status === 'running') {
+    textEl.textContent = `Procesando en segundo plano (${job.offer_title || 'Oferta'})`;
+    etaEl.textContent = formatEta(job.eta_seconds);
+  } else if (job.status === 'completed') {
+    textEl.textContent = `Lote completado (${job.completed || 0} evaluados)`;
+    etaEl.textContent = `${Math.round(Number(job.elapsed_seconds || 0))} s totales`;
+  } else if (job.status === 'cancelled') {
+    textEl.textContent = `Lote detenido (${job.completed || 0} evaluados)`;
+    etaEl.textContent = 'Cancelado';
+  } else {
+    textEl.textContent = 'Lote finalizado con incidencias';
+    etaEl.textContent = 'Revisar';
+  }
+
+  if (isActive) {
+    subEl.textContent = 'Se ejecuta en el servidor (cola Redis): puedes cambiar de pestaña o cerrar el navegador y volver luego.';
+  } else {
+    subEl.textContent = 'Los archivos temporales han sido eliminados del servidor tras la anonimización.';
+  }
+
+  if (errors > 0) {
+    errEl.classList.remove('hidden');
+    errEl.textContent = `${errors} con error`;
+    errEl.title = (job.error_messages || []).join('\n');
+  } else {
+    errEl.classList.add('hidden');
+    errEl.textContent = '';
+  }
+}
+
+export function renderBatchQueue(queue, { isSubmitting, maxBatch = 100, onRemove }) {
   const container = document.getElementById('batch-queue-list');
   const countEl = document.getElementById('batch-queue-count');
   clearEl(container);
 
-  countEl.textContent = `${queue.length} / 10 CVs en cola`;
+  countEl.textContent = `${queue.length} / ${maxBatch} CVs preparados (identidades ocultas)`;
 
   if (!queue.length) {
     const empty = document.createElement('p');
     empty.className = 'text-xs text-slate-400 py-3 text-center';
-    empty.textContent = 'No hay CVs en cola todavía. Sube hasta 10 PDFs, pega texto o carga los 3 CVs de prueba.';
+    empty.textContent = `No hay CVs preparados. Sube hasta ${maxBatch} PDFs, pega texto o carga los 3 CVs de prueba.`;
     container.appendChild(empty);
     return;
   }
 
-  for (const item of queue) {
+  if (queue.length > 12) {
+    const summary = document.createElement('div');
+    summary.className = 'px-3 py-2 rounded-lg bg-teal-50/70 border border-teal-200 text-xs text-teal-900 font-medium flex items-center justify-between';
+    summary.textContent = `${queue.length} documentos cargados en modo ciego (nombres ocultos · se mezclarán al enviar)`;
+    container.appendChild(summary);
+  }
+
+  const visibleLimit = queue.length > 12 ? 10 : queue.length;
+  for (let i = 0; i < visibleLimit; i += 1) {
+    const item = queue[i];
     const row = document.createElement('div');
     row.className = 'flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/70 text-xs';
 
-    const leftWrap = document.createElement('div');
-    leftWrap.className = 'min-w-0 flex-1';
-
     const left = document.createElement('div');
-    left.className = 'flex items-center gap-2 min-w-0';
+    left.className = 'flex items-center gap-2 min-w-0 flex-1';
 
     const typeBadge = document.createElement('span');
     typeBadge.className = item.file
@@ -109,52 +192,38 @@ export function renderBatchQueue(queue, { isRunning, onRemove }) {
 
     const nameEl = document.createElement('span');
     nameEl.className = 'font-medium text-slate-800 truncate';
-    nameEl.textContent = item.label;
+    const sizeKb = item.file ? ` (${Math.max(1, Math.round(item.file.size / 1024))} KB)` : '';
+    nameEl.textContent = `Documento #${i + 1}${sizeKb} — Nombre oculto`;
 
     left.append(typeBadge, nameEl);
-    leftWrap.appendChild(left);
-
-    if (item.status === 'error' && item.error) {
-      const errEl = document.createElement('p');
-      errEl.className = 'text-[11px] text-rose-700 mt-1 truncate';
-      errEl.textContent = item.error;
-      errEl.title = item.error;
-      leftWrap.appendChild(errEl);
-    }
 
     const right = document.createElement('div');
     right.className = 'flex items-center gap-2 shrink-0';
 
     const statusBadge = document.createElement('span');
-    if (item.status === 'processing') {
-      statusBadge.className = 'px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold text-[11px]';
-      statusBadge.textContent = 'Analizando...';
-    } else if (item.status === 'done') {
-      statusBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-[11px]';
-      statusBadge.textContent = `Listo (${item.score ?? '-'}/10)`;
-    } else if (item.status === 'error') {
-      statusBadge.className = 'px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-semibold text-[11px]';
-      statusBadge.textContent = 'Error';
-      statusBadge.title = item.error || '';
-    } else {
-      statusBadge.className = 'px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-medium text-[11px]';
-      statusBadge.textContent = 'En espera';
-    }
-
+    statusBadge.className = 'px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-medium text-[11px]';
+    statusBadge.textContent = 'Listo para enviar';
     right.appendChild(statusBadge);
 
-    if (!isRunning) {
+    if (!isSubmitting) {
       const rmBtn = document.createElement('button');
       rmBtn.type = 'button';
       rmBtn.className = 'text-slate-400 hover:text-rose-600 px-1 font-bold';
-      rmBtn.title = 'Quitar de la cola';
+      rmBtn.title = 'Quitar documento';
       rmBtn.textContent = '×';
       rmBtn.addEventListener('click', () => onRemove(item.id));
       right.appendChild(rmBtn);
     }
 
-    row.append(leftWrap, right);
+    row.append(left, right);
     container.appendChild(row);
+  }
+
+  if (queue.length > visibleLimit) {
+    const more = document.createElement('p');
+    more.className = 'text-[11px] text-slate-500 text-center py-1';
+    more.textContent = `... y ${queue.length - visibleLimit} documentos más preparados en modo ciego.`;
+    container.appendChild(more);
   }
 }
 
@@ -164,9 +233,39 @@ function getConsistentRecommendation(score) {
   return 'Descartado';
 }
 
+function extractContactInfo(result) {
+  const local = result.local_input || {};
+  const verdict = result.rehydrated_verdict || {};
+  const detections = Array.isArray(local.detections) ? local.detections : [];
+  let email = '';
+  let phone = '';
+  const urls = [];
+
+  for (const det of detections) {
+    if (!det || !det.original) continue;
+    if (det.type === 'email' && !email) email = String(det.original).trim();
+    else if (det.type === 'phone' && !phone) phone = String(det.original).trim();
+    else if (det.type === 'url') urls.push(String(det.original).trim());
+  }
+
+  return {
+    name: verdict.candidate_name || local.candidate_name || 'Candidato',
+    email,
+    phone,
+    urls
+  };
+}
+
+function makeSafeHref(rawUrl) {
+  const val = String(rawUrl || '').trim();
+  if (/^https?:\/\//i.test(val)) return val;
+  if (/^(?:www\.)?(?:linkedin\.com|github\.com)\//i.test(val)) return `https://${val}`;
+  return '';
+}
+
 export function renderOfferCandidatesTable(
   offer,
-  { minScore = 0, query = '', sortBy = 'score_desc', onInspect, onRemoveCandidate }
+  { filterValue = '0', query = '', sortBy = 'score_desc', onInspect, onToggleSelect, onRemoveCandidate }
 ) {
   const candidates = Array.isArray(offer?.candidates) ? offer.candidates : [];
 
@@ -196,12 +295,16 @@ export function renderOfferCandidatesTable(
   }
 
   const normalizedQuery = query.trim().toLowerCase();
+  const onlySelected = filterValue === 'selected';
+  const minScore = onlySelected ? 0 : Number(filterValue || 0);
+
   const filtered = candidates.filter((item) => {
     const verdict = item.rehydrated_verdict || {};
     const score = Number(verdict.score || 0);
-    if (score < minScore) return false;
+    if (onlySelected && !item.selected_for_interview) return false;
+    if (!onlySelected && score < minScore) return false;
     if (!normalizedQuery) return true;
-    const revealed = Boolean(item.identity_revealed);
+    const revealed = Boolean(item.identity_revealed || item.selected_for_interview);
     const searchable = revealed
       ? `${item.candidate_id || ''} ${verdict.candidate_name || ''} ${verdict.summary || ''} ${item.source_filename || ''}`
       : `${item.candidate_id || ''} ${verdict.summary || ''}`;
@@ -242,8 +345,10 @@ export function renderOfferCandidatesTable(
     tr.className = 'hover:bg-teal-50/40 cursor-pointer transition';
     tr.addEventListener('click', () => onInspect(item));
 
-    // Candidate Code (Blind mode) or Name (Revealed)
-    const revealed = Boolean(item.identity_revealed);
+    // Candidate Code (Blind mode) or Name + Contact (Revealed/Selected)
+    const isSelected = Boolean(item.selected_for_interview);
+    const revealed = Boolean(item.identity_revealed || isSelected);
+    const contact = extractContactInfo(item);
     const tdName = document.createElement('td');
     tdName.className = 'py-3.5 px-4';
     const nameRow = document.createElement('div');
@@ -254,11 +359,16 @@ export function renderOfferCandidatesTable(
       ? 'font-semibold text-slate-900 text-sm'
       : 'font-bold font-mono text-slate-900 text-sm tracking-tight';
     nameEl.textContent = revealed
-      ? (verdict.candidate_name || 'Candidato')
+      ? contact.name
       : (item.candidate_id || 'CAND-????');
     nameRow.appendChild(nameEl);
 
-    if (revealed) {
+    if (isSelected) {
+      const selPill = document.createElement('span');
+      selPill.className = 'px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200';
+      selPill.textContent = 'Elegido ✓';
+      nameRow.appendChild(selPill);
+    } else if (revealed) {
       const revPill = document.createElement('span');
       revPill.className = 'px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-800 border border-teal-200';
       revPill.textContent = 'Revelado';
@@ -271,6 +381,32 @@ export function renderOfferCandidatesTable(
       ? (item.source_filename ? `${item.candidate_id || ''} · ${item.source_filename}` : (item.candidate_id || ''))
       : 'Identidad protegida (modo ciego)';
     tdName.append(nameRow, subEl);
+
+    if (revealed && (contact.email || contact.phone)) {
+      const contactRow = document.createElement('div');
+      contactRow.className = 'flex flex-wrap items-center gap-1.5 mt-1.5';
+
+      if (contact.email) {
+        const subject = encodeURIComponent(`Entrevista - ${offer?.title?.trim() || 'Proceso de selección'}`);
+        const mailA = document.createElement('a');
+        mailA.href = `mailto:${contact.email}?subject=${subject}`;
+        mailA.className = 'inline-flex items-center px-2 py-0.5 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-medium transition';
+        mailA.textContent = contact.email;
+        mailA.addEventListener('click', (e) => e.stopPropagation());
+        contactRow.appendChild(mailA);
+      }
+
+      if (contact.phone) {
+        const telA = document.createElement('a');
+        telA.href = `tel:${contact.phone.replace(/\s+/g, '')}`;
+        telA.className = 'inline-flex items-center px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[11px] font-medium transition';
+        telA.textContent = contact.phone;
+        telA.addEventListener('click', (e) => e.stopPropagation());
+        contactRow.appendChild(telA);
+      }
+
+      tdName.appendChild(contactRow);
+    }
 
     // Score
     const tdScore = document.createElement('td');
@@ -313,6 +449,18 @@ export function renderOfferCandidatesTable(
     const tdAction = document.createElement('td');
     tdAction.className = 'py-3.5 px-4 text-right whitespace-nowrap';
 
+    const selectBtn = document.createElement('button');
+    selectBtn.type = 'button';
+    selectBtn.className = isSelected
+      ? 'px-2.5 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 text-xs font-semibold transition mr-1.5'
+      : 'px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-semibold transition mr-1.5';
+    selectBtn.textContent = isSelected ? 'Elegido ✓' : 'Elegir';
+    selectBtn.title = isSelected ? 'Quitar selección' : 'Elegir candidato y mostrar contacto';
+    selectBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onToggleSelect(item.candidate_id);
+    });
+
     const inspectBtn = document.createElement('button');
     inspectBtn.type = 'button';
     inspectBtn.className = 'px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition mr-1.5';
@@ -332,7 +480,7 @@ export function renderOfferCandidatesTable(
       onRemoveCandidate(item.candidate_id);
     });
 
-    tdAction.append(inspectBtn, delBtn);
+    tdAction.append(selectBtn, inspectBtn, delBtn);
 
     tr.append(tdName, tdScore, tdStatus, tdSummary, tdPii, tdAction);
     tbody.appendChild(tr);
@@ -358,17 +506,19 @@ export function switchDrawerTab(tabName) {
   }
 }
 
-export function openInspectionDrawer(result, { preserveTab = false } = {}) {
+export function openInspectionDrawer(result, { preserveTab = false, offerTitle = '' } = {}) {
   const drawer = document.getElementById('inspection-drawer');
   const local = result.local_input || {};
   const cloud = result.cloud_audit || {};
   const verdict = result.rehydrated_verdict || {};
   const score = Number(verdict.score || 0);
-  const revealed = Boolean(result.identity_revealed);
+  const isSelected = Boolean(result.selected_for_interview);
+  const revealed = Boolean(result.identity_revealed || isSelected);
+  const contact = extractContactInfo(result);
 
   const candNameEl = document.getElementById('drawer-cand-name');
   candNameEl.textContent = revealed
-    ? (verdict.candidate_name || 'Candidato')
+    ? contact.name
     : (result.candidate_id || 'CAND-????');
   candNameEl.className = revealed
     ? 'text-lg font-bold text-slate-900 truncate'
@@ -376,7 +526,18 @@ export function openInspectionDrawer(result, { preserveTab = false } = {}) {
 
   document.getElementById('drawer-cand-meta').textContent = revealed
     ? `${result.candidate_id || 'CAND-????'}${result.source_filename ? ' · ' + result.source_filename : ''}`
-    : 'Identidad oculta en modo ciego · Pulsa "Revelar identidad" para ver datos personales';
+    : 'Identidad oculta en modo ciego · Elige el candidato o pulsa "Revelar identidad" para ver contacto';
+
+  const selectBtn = document.getElementById('btn-select-drawer-candidate');
+  if (selectBtn) {
+    if (isSelected) {
+      selectBtn.textContent = 'Elegido ✓';
+      selectBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 transition';
+    } else {
+      selectBtn.textContent = 'Elegir candidato';
+      selectBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition';
+    }
+  }
 
   const toggleBtn = document.getElementById('btn-toggle-drawer-identity');
   if (toggleBtn) {
@@ -405,34 +566,98 @@ export function openInspectionDrawer(result, { preserveTab = false } = {}) {
       ? 'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800'
       : 'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800');
 
-  // Revealed contact card (visible only when identity is explicitly revealed)
+  // Revealed contact card (visible when identity is revealed or candidate is chosen)
   const contactBox = document.getElementById('drawer-revealed-contact');
   const contactItemsEl = document.getElementById('drawer-contact-items');
   clearEl(contactItemsEl);
   const detections = Array.isArray(local.detections) ? local.detections : [];
   if (revealed) {
     contactBox.classList.remove('hidden');
-    const entries = [
-      { label: 'Nombre completo', value: verdict.candidate_name || local.candidate_name || '—' },
-      ...(result.source_filename ? [{ label: 'Archivo CV', value: result.source_filename }] : [])
-    ];
-    for (const det of detections) {
-      if (['email', 'phone', 'url'].includes(det.type) && det.original) {
-        entries.push({ label: det.label || det.type, value: det.original });
-      }
-    }
-    for (const entry of entries) {
+
+    const appendContactTile = ({ label, value, href = '', copyable = false }) => {
       const box = document.createElement('div');
       box.className = 'bg-white border border-teal-100 rounded-lg px-3 py-2 min-w-0';
+      const top = document.createElement('div');
+      top.className = 'flex items-center justify-between gap-2';
+
       const lbl = document.createElement('p');
       lbl.className = 'text-[10px] font-semibold uppercase tracking-wider text-teal-700';
-      lbl.textContent = entry.label;
-      const val = document.createElement('p');
-      val.className = 'text-xs font-medium text-slate-900 truncate';
-      val.textContent = entry.value;
-      val.title = entry.value;
-      box.append(lbl, val);
+      lbl.textContent = label;
+      top.appendChild(lbl);
+
+      if (copyable) {
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'text-[10px] text-teal-700 hover:underline font-medium shrink-0';
+        copyBtn.textContent = 'Copiar';
+        copyBtn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            copyBtn.textContent = '¡Copiado!';
+            setTimeout(() => { copyBtn.textContent = 'Copiar'; }, 1200);
+          } catch {
+            // Clipboard blocked
+          }
+        });
+        top.appendChild(copyBtn);
+      }
+
+      box.appendChild(top);
+
+      if (href) {
+        const link = document.createElement('a');
+        link.href = href;
+        if (/^https?:\/\//i.test(href)) {
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+        }
+        link.className = 'block text-xs font-semibold text-sky-700 hover:underline truncate mt-0.5';
+        link.textContent = value;
+        link.title = value;
+        box.appendChild(link);
+      } else {
+        const val = document.createElement('p');
+        val.className = 'text-xs font-medium text-slate-900 truncate mt-0.5';
+        val.textContent = value;
+        val.title = value;
+        box.appendChild(val);
+      }
+
       contactItemsEl.appendChild(box);
+    };
+
+    appendContactTile({ label: 'Nombre completo', value: contact.name });
+
+    if (contact.email) {
+      const subject = encodeURIComponent(`Entrevista - ${offerTitle || 'Proceso de selección'}`);
+      appendContactTile({
+        label: 'Correo electrónico',
+        value: contact.email,
+        href: `mailto:${contact.email}?subject=${subject}`,
+        copyable: true
+      });
+    }
+
+    if (contact.phone) {
+      appendContactTile({
+        label: 'Teléfono',
+        value: contact.phone,
+        href: `tel:${contact.phone.replace(/\s+/g, '')}`,
+        copyable: true
+      });
+    }
+
+    for (const rawUrl of contact.urls) {
+      const safeHref = makeSafeHref(rawUrl);
+      appendContactTile({
+        label: 'Enlace profesional',
+        value: rawUrl,
+        href: safeHref
+      });
+    }
+
+    if (result.source_filename) {
+      appendContactTile({ label: 'Archivo CV', value: result.source_filename });
     }
   } else {
     contactBox.classList.add('hidden');

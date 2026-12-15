@@ -79,12 +79,13 @@ blindhire-ai/
     ├── Dockerfile
     ├── requirements.txt
     ├── app/
+    │   ├── batch_worker.py         # Cola asíncrona en segundo plano (Redis DB 1, hasta 100 CVs)
     │   ├── config.py
-    │   └── main.py                 # Proxy FastAPI (/api/screen, /api/health, /api/samples)
+    │   └── main.py                 # Proxy FastAPI (/api/batches, /api/import-linkedin, /api/screen)
     └── static/
-        ├── index.html              # Interfaz Tailwind CSS + Vista en 3 Columnas
+        ├── index.html              # Interfaz clara RRHH + Barra de progreso ETA + Drawer
         ├── css/styles.css
-        └── js/                     # Módulos ES6 (main, api, presets, renderer, history)
+        └── js/                     # Módulos ES6 (main, api, offers, presets, renderer)
 ```
 
 ---
@@ -132,10 +133,11 @@ docker compose ps
 ### 5. Probar la aplicación web
 1. Abre `http://localhost:8080`.
 2. **Paso 1 — Oferta de empleo:** Importa una oferta pública desde una URL de LinkedIn, elige una plantilla de ejemplo o escribe el puesto y compártelo con un enlace (`?offer=...`) si colaboras con otros reclutadores. Cada oferta guarda su propio historial en el panel lateral **"Mis Ofertas"**.
-3. **Paso 2 — Lote de CVs (hasta 10):** Arrastra hasta 10 CVs en PDF (o pulsa **"+ Cargar 3 CVs de prueba"**) y haz clic en **"Evaluar lote de CVs"**.
-4. **Paso 3 — Ranking por oferta e Inspección:** Los candidatos aparecen ordenados por encaje (`1-10`) directamente en la tabla de la oferta activa. Pulsa **"Inspeccionar"** en cualquier candidato para abrir el panel lateral con:
-   - **Informe del candidato:** Puntuación, semáforo, puntos fuertes, carencias y 5 preguntas personalizadas de entrevista.
-   - **Privacidad RGPD:** Etiquetas de PII bloqueadas en local, verificación de `0 fugas` y texto ciego exacto enviado al evaluador.
+3. **Paso 2 — Lote de CVs en segundo plano (hasta 100):** Arrastra hasta **100 CVs en PDF** (o pulsa **"+ Cargar 3 CVs de prueba"**) y haz clic en **"Enviar lote en segundo plano"**.
+   - Los nombres de archivo permanecen ocultos desde el momento de la carga y el servidor mezcla su orden aleatoriamente.
+   - Una barra de progreso con tiempo estimado (ETA) consulta el avance en Redis DB 1 (separado de la bóveda PII de Redis DB 0); puedes cerrar la pestaña y volver más tarde.
+   - Cada archivo temporal se borra inmediatamente del servidor tras su anonimización.
+4. **Paso 3 — Ranking ciego por oferta, Selección y Contacto:** Los candidatos aparecen ordenados por encaje únicamente con su código **`CAND-XXXX`**. Pulsa **"Elegir"** (o **"Revelar identidad"** dentro de **Inspeccionar**) para ver nombre, email (`mailto:`) y teléfono (`tel:`) de los finalistas, junto con su informe y auditoría RGPD.
 
 ### Regenerar los CVs de prueba en PDF (opcional)
 ```bash

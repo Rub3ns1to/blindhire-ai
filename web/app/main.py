@@ -1,12 +1,13 @@
 """FastAPI BFF / Proxy for BlindHire AI.
 
 Serves the static Tailwind + modular JS frontend, imports public LinkedIn job
-postings, and proxies screening requests (PDF multipart or pasted text) to the
-internal n8n webhook without exposing secrets or requiring permissive CORS.
+postings, manages Redis-backed background CV screening batches (up to 100 CVs),
+and proxies single screening requests to the internal n8n webhook.
 """
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import html
 import json
 import re
@@ -15,18 +16,32 @@ from typing import Any
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.batch_worker import BatchManager, StagedBatchItem
 from app.config import load_settings
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+SETTINGS = load_settings()
+BATCH_MANAGER = BatchManager(SETTINGS)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await BATCH_MANAGER.start()
+    try:
+        yield
+    finally:
+        await BATCH_MANAGER.stop()
+
 
 app = FastAPI(
     title="BlindHire AI",
     description="Cribado de CVs ciegos con IA Híbrida (Local + Cloud) y RGPD",
-    version="2.0.0",
+    version="2.1.0",
+    lifespan=lifespan,
 )
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -67,7 +82,6 @@ def _parse_linkedin_html(raw_html: str) -> dict[str, str]:
     location = ""
     description = ""
 
-    # 1. Try JSON-LD JobPosting schema
     for match in re.finditer(
         r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
         raw_html,
@@ -101,7 +115,6 @@ def _parse_linkedin_html(raw_html: str) -> dict[str, str]:
         if title or description:
             break
 
-    # 2. Fallback to public LinkedIn HTML markup
     if not title:
         for pat in (
             r'<h1[^>]*class=["\'][^"\']*top-card-layout__title[^"\']*["\'][^>]*>(.*?)</h1>',
@@ -156,12 +169,13 @@ async def serve_index() -> FileResponse:
 
 @app.get("/api/health")
 async def health_check() -> dict[str, Any]:
-    """Probe n8n and host Ollama status without exposing API keys."""
+    """Probe n8n, Redis job queue, and host Ollama status without exposing API keys."""
     settings = load_settings()
 
     n8n_ok = False
     ollama_ok = False
     ollama_model_ready = False
+    redis_ok = await BATCH_MANAGER.ping_redis()
 
     async with httpx.AsyncClient(timeout=4.0) as client:
         try:
@@ -187,6 +201,8 @@ async def health_check() -> dict[str, Any]:
     return {
         "status": "ok",
         "n8n": {"reachable": n8n_ok},
+        "redis_queue": {"reachable": redis_ok, "db": settings.redis_jobs_db},
+        "max_batch_size": settings.max_batch_size,
         "ollama": {
             "reachable": ollama_ok,
             "model": settings.ollama_model,
@@ -281,7 +297,11 @@ async def import_linkedin_offer(request: Request) -> JSONResponse:
             for target_url in candidate_urls:
                 resp = await client.get(target_url)
                 final_url = str(resp.url).lower()
-                if resp.status_code in (403, 429, 999) or "authwall" in final_url or "/login" in final_url:
+                if (
+                    resp.status_code in (403, 429, 999)
+                    or "authwall" in final_url
+                    or "/login" in final_url
+                ):
                     blocked_or_auth = True
                     continue
                 if resp.status_code >= 400:
@@ -322,9 +342,127 @@ async def import_linkedin_offer(request: Request) -> JSONResponse:
     )
 
 
+@app.post("/api/batches")
+async def create_batch_job(request: Request) -> JSONResponse:
+    """Enqueue up to 100 CVs (PDFs + texts) for background blind screening."""
+    settings = load_settings()
+    form = await request.form()
+
+    offer_id = str(form.get("offer_id", "default")).strip() or "default"
+    offer_title = str(form.get("offer_title", "Oferta actual")).strip() or "Oferta actual"
+    job_offer = str(form.get("job_offer", "")).strip()
+    evaluator_mode = str(form.get("evaluator_mode", "auto")).strip() or "auto"
+
+    if not job_offer:
+        raise HTTPException(
+            status_code=400,
+            detail="Debes configurar la descripción de la oferta antes de enviar el lote.",
+        )
+
+    staged_items: list[StagedBatchItem] = []
+
+    for uploaded in form.getlist("files"):
+        if not hasattr(uploaded, "read"):
+            continue
+        raw_bytes = await uploaded.read()
+        if not raw_bytes:
+            continue
+        filename = getattr(uploaded, "filename", "") or "cv.pdf"
+        if not filename.lower().endswith(".pdf"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Archivo '{filename}' no válido: solo se admiten PDFs.",
+            )
+        if len(raw_bytes) > 10 * 1024 * 1024:
+            raise HTTPException(
+                status_code=400,
+                detail=f"El archivo '{filename}' supera el límite de 10 MB.",
+            )
+        staged_items.append(
+            StagedBatchItem(
+                kind="pdf",
+                original_filename=filename,
+                content_bytes=raw_bytes,
+            )
+        )
+
+    raw_texts = str(form.get("text_items", "")).strip()
+    if raw_texts:
+        try:
+            parsed_texts = json.loads(raw_texts)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400, detail="Formato inválido en text_items."
+            ) from exc
+
+        if isinstance(parsed_texts, list):
+            for entry in parsed_texts:
+                if not isinstance(entry, dict):
+                    continue
+                content = str(entry.get("content", "")).strip()
+                if not content:
+                    continue
+                label = str(entry.get("label", "cv_texto.txt")).strip() or "cv_texto.txt"
+                staged_items.append(
+                    StagedBatchItem(
+                        kind="text",
+                        original_filename=label,
+                        text_content=content,
+                    )
+                )
+
+    if not staged_items:
+        raise HTTPException(
+            status_code=400,
+            detail="Añade al menos un CV (PDF o texto) antes de iniciar el lote.",
+        )
+
+    if len(staged_items) > settings.max_batch_size:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El máximo por lote es de {settings.max_batch_size} CVs.",
+        )
+
+    job = await BATCH_MANAGER.create_batch(
+        offer_id=offer_id,
+        offer_title=offer_title,
+        job_offer=job_offer,
+        evaluator_mode=evaluator_mode,
+        items=staged_items,
+    )
+    return JSONResponse(status_code=202, content=job)
+
+
+@app.get("/api/batches")
+async def list_batches(
+    offer_id: str | None = Query(default=None),
+    include_results: bool = Query(default=False),
+) -> dict[str, list[dict[str, Any]]]:
+    jobs = await BATCH_MANAGER.list_jobs(
+        offer_id=offer_id, include_results=include_results
+    )
+    return {"batches": jobs}
+
+
+@app.get("/api/batches/{job_id}")
+async def get_batch_status(job_id: str) -> dict[str, Any]:
+    job = await BATCH_MANAGER.get_job(job_id, include_results=True)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Lote no encontrado o expirado.")
+    return job
+
+
+@app.post("/api/batches/{job_id}/cancel")
+async def cancel_batch_job(job_id: str) -> dict[str, Any]:
+    job = await BATCH_MANAGER.cancel_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Lote no encontrado.")
+    return job
+
+
 @app.post("/api/screen")
 async def screen_candidate(request: Request) -> JSONResponse:
-    """Forward PDF upload or text CV + job offer to n8n BlindHire webhook."""
+    """Forward single PDF upload or text CV + job offer to n8n BlindHire webhook."""
     settings = load_settings()
     content_type = request.headers.get("content-type", "")
 
