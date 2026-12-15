@@ -328,14 +328,26 @@
         </div>
       </div>
 
-      <!-- Drawer Tabs -->
-      <div class="px-6 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center gap-2">
-        <button id="tab-btn-report" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-700 text-white">Informe del candidato</button>
-        <button id="tab-btn-privacy" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Privacidad RGPD (Auditoría)</button>
+      <!-- Drawer Tabs + Candidate Navigation -->
+      <div class="px-6 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-2">
+          <button id="tab-btn-report" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-700 text-white">Informe del candidato</button>
+          <button id="tab-btn-privacy" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Privacidad RGPD (Auditoría)</button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button id="btn-drawer-prev" type="button" title="Candidato anterior (←)" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed">
+            ←
+          </button>
+          <span id="drawer-nav-position" class="px-2 text-xs font-mono font-semibold text-slate-600 tabular-nums">—</span>
+          <button id="btn-drawer-next" type="button" title="Siguiente candidato (→)" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed">
+            →
+          </button>
+        </div>
       </div>
 
       <!-- Drawer Body -->
-      <div class="flex-1 overflow-y-auto p-6 space-y-5">
+      <div id="drawer-scroll-body" class="flex-1 overflow-y-auto p-6 space-y-5">
         <!-- Tab 1: Candidate Report -->
         <div id="drawer-tab-report" class="space-y-4">
           <div id="drawer-revealed-contact" class="hidden rounded-xl border border-teal-200 bg-teal-50/60 p-4 space-y-2">

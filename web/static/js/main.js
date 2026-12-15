@@ -28,6 +28,7 @@ import {
 import { FALLBACK_DEMO_CVS, OFFER_PRESETS } from './presets.js';
 import {
   closeInspectionDrawer,
+  getFilteredSortedCandidates,
   openInspectionDrawer,
   renderBackgroundJobProgress,
   renderBatchQueue,
@@ -160,6 +161,53 @@ function syncOfferEditor() {
   document.getElementById('offer-summary-title').textContent = offer.title || 'Sin título';
 }
 
+function getCurrentTableFilters() {
+  return {
+    filterValue: document.getElementById('filter-score').value || '0',
+    query: document.getElementById('filter-search').value || '',
+    sortBy: document.getElementById('filter-sort').value || 'score_desc'
+  };
+}
+
+function getVisibleOfferCandidates() {
+  const offer = getActiveOffer(state.store);
+  return getFilteredSortedCandidates(offer, getCurrentTableFilters());
+}
+
+function openCandidateById(candidateId, { preserveTab = false } = {}) {
+  const offer = getActiveOffer(state.store);
+  const visible = getVisibleOfferCandidates();
+  let currentIndex = visible.findIndex((c) => c.candidate_id === candidateId);
+  let target = currentIndex >= 0 ? visible[currentIndex] : null;
+  let totalCount = visible.length;
+
+  if (!target) {
+    target = (offer.candidates || []).find((c) => c.candidate_id === candidateId) || null;
+    currentIndex = -1;
+    totalCount = visible.length;
+  }
+  if (!target) return;
+
+  state.inspectedCandidateId = target.candidate_id;
+  openInspectionDrawer(target, {
+    preserveTab,
+    offerTitle: offer.title,
+    currentIndex,
+    totalCount
+  });
+}
+
+function navigateInspectedCandidate(delta) {
+  if (!state.inspectedCandidateId) return;
+  const visible = getVisibleOfferCandidates();
+  if (!visible.length) return;
+  const idx = visible.findIndex((c) => c.candidate_id === state.inspectedCandidateId);
+  if (idx < 0) return;
+  const nextIdx = idx + delta;
+  if (nextIdx < 0 || nextIdx >= visible.length) return;
+  openCandidateById(visible[nextIdx].candidate_id, { preserveTab: true });
+}
+
 function syncSidebarAndTable() {
   const offer = getActiveOffer(state.store);
   renderOffersSidebar(state.store, {
@@ -176,17 +224,14 @@ function syncSidebarAndTable() {
     }
   });
 
-  const filterValue = document.getElementById('filter-score').value || '0';
-  const query = document.getElementById('filter-search').value || '';
-  const sortBy = document.getElementById('filter-sort').value || 'score_desc';
+  const { filterValue, query, sortBy } = getCurrentTableFilters();
 
   renderOfferCandidatesTable(offer, {
     filterValue,
     query,
     sortBy,
     onInspect: (candidateResult) => {
-      state.inspectedCandidateId = candidateResult.candidate_id;
-      openInspectionDrawer(candidateResult, { offerTitle: offer.title });
+      openCandidateById(candidateResult.candidate_id);
     },
     onToggleSelect: (candidateId) => {
       const current = (offer.candidates || []).find((c) => c.candidate_id === candidateId);
@@ -198,7 +243,7 @@ function syncSidebarAndTable() {
         !current.selected_for_interview
       );
       if (updated && state.inspectedCandidateId === candidateId) {
-        openInspectionDrawer(updated, { preserveTab: true, offerTitle: offer.title });
+        openCandidateById(candidateId, { preserveTab: true });
       }
       syncSidebarAndTable();
     },
@@ -684,10 +729,16 @@ function bindEvents() {
     const offer = getActiveOffer(state.store);
     setOfferIdentitiesRevealed(state.store, offer.id, { minScore: 0, revealed: false });
     if (state.inspectedCandidateId) {
-      const updated = (offer.candidates || []).find((c) => c.candidate_id === state.inspectedCandidateId);
-      if (updated) openInspectionDrawer(updated, { preserveTab: true, offerTitle: offer.title });
+      openCandidateById(state.inspectedCandidateId, { preserveTab: true });
     }
     syncSidebarAndTable();
+  });
+
+  document.getElementById('btn-drawer-prev').addEventListener('click', () => {
+    navigateInspectedCandidate(-1);
+  });
+  document.getElementById('btn-drawer-next').addEventListener('click', () => {
+    navigateInspectedCandidate(1);
   });
 
   document.getElementById('btn-select-drawer-candidate').addEventListener('click', () => {
@@ -702,7 +753,7 @@ function bindEvents() {
       !current.selected_for_interview
     );
     if (updated) {
-      openInspectionDrawer(updated, { preserveTab: true, offerTitle: offer.title });
+      openCandidateById(updated.candidate_id, { preserveTab: true });
       syncSidebarAndTable();
     }
   });
@@ -719,7 +770,7 @@ function bindEvents() {
       !current.identity_revealed
     );
     if (updated) {
-      openInspectionDrawer(updated, { preserveTab: true, offerTitle: offer.title });
+      openCandidateById(updated.candidate_id, { preserveTab: true });
       syncSidebarAndTable();
     }
   });
@@ -748,9 +799,20 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', (e) => {
+    if (!state.inspectedCandidateId) return;
     if (e.key === 'Escape') {
       state.inspectedCandidateId = null;
       closeInspectionDrawer();
+      return;
+    }
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      navigateInspectedCandidate(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      navigateInspectedCandidate(1);
     }
   });
 }

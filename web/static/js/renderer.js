@@ -289,6 +289,40 @@ function makeSafeHref(rawUrl) {
   return '';
 }
 
+export function getFilteredSortedCandidates(
+  offer,
+  { filterValue = '0', query = '', sortBy = 'score_desc' } = {}
+) {
+  const candidates = Array.isArray(offer?.candidates) ? offer.candidates : [];
+  const normalizedQuery = query.trim().toLowerCase();
+  const onlySelected = filterValue === 'selected';
+  const minScore = onlySelected ? 0 : Number(filterValue || 0);
+
+  const filtered = candidates.filter((item) => {
+    const verdict = item.rehydrated_verdict || {};
+    const score = Number(verdict.score || 0);
+    if (onlySelected && !item.selected_for_interview) return false;
+    if (!onlySelected && score < minScore) return false;
+    if (!normalizedQuery) return true;
+    const revealed = Boolean(item.identity_revealed || item.selected_for_interview);
+    const searchable = revealed
+      ? `${item.candidate_id || ''} ${verdict.candidate_name || ''} ${verdict.summary || ''} ${item.source_filename || ''}`
+      : `${item.candidate_id || ''} ${verdict.summary || ''}`;
+    return searchable.toLowerCase().includes(normalizedQuery);
+  });
+
+  filtered.sort((a, b) => {
+    const sa = Number(a.rehydrated_verdict?.score || 0);
+    const sb = Number(b.rehydrated_verdict?.score || 0);
+    if (sortBy === 'score_desc') {
+      if (sb !== sa) return sb - sa;
+    }
+    return String(b.evaluated_at || '').localeCompare(String(a.evaluated_at || ''));
+  });
+
+  return filtered;
+}
+
 export function renderOfferCandidatesTable(
   offer,
   { filterValue = '0', query = '', sortBy = 'score_desc', onInspect, onToggleSelect, onRemoveCandidate }
@@ -320,31 +354,7 @@ export function renderOfferCandidatesTable(
     hideAllBtn.classList.toggle('hidden', !anyRevealed);
   }
 
-  const normalizedQuery = query.trim().toLowerCase();
-  const onlySelected = filterValue === 'selected';
-  const minScore = onlySelected ? 0 : Number(filterValue || 0);
-
-  const filtered = candidates.filter((item) => {
-    const verdict = item.rehydrated_verdict || {};
-    const score = Number(verdict.score || 0);
-    if (onlySelected && !item.selected_for_interview) return false;
-    if (!onlySelected && score < minScore) return false;
-    if (!normalizedQuery) return true;
-    const revealed = Boolean(item.identity_revealed || item.selected_for_interview);
-    const searchable = revealed
-      ? `${item.candidate_id || ''} ${verdict.candidate_name || ''} ${verdict.summary || ''} ${item.source_filename || ''}`
-      : `${item.candidate_id || ''} ${verdict.summary || ''}`;
-    return searchable.toLowerCase().includes(normalizedQuery);
-  });
-
-  filtered.sort((a, b) => {
-    const sa = Number(a.rehydrated_verdict?.score || 0);
-    const sb = Number(b.rehydrated_verdict?.score || 0);
-    if (sortBy === 'score_desc') {
-      if (sb !== sa) return sb - sa;
-    }
-    return String(b.evaluated_at || '').localeCompare(String(a.evaluated_at || ''));
-  });
+  const filtered = getFilteredSortedCandidates(offer, { filterValue, query, sortBy });
 
   const tbody = document.getElementById('candidates-tbody');
   clearEl(tbody);
@@ -532,8 +542,26 @@ export function switchDrawerTab(tabName) {
   }
 }
 
-export function openInspectionDrawer(result, { preserveTab = false, offerTitle = '' } = {}) {
+export function openInspectionDrawer(
+  result,
+  { preserveTab = false, offerTitle = '', currentIndex = -1, totalCount = 0 } = {}
+) {
   const drawer = document.getElementById('inspection-drawer');
+  const prevBtn = document.getElementById('btn-drawer-prev');
+  const nextBtn = document.getElementById('btn-drawer-next');
+  const posEl = document.getElementById('drawer-nav-position');
+
+  if (posEl) {
+    posEl.textContent = currentIndex >= 0 && totalCount > 0
+      ? `${currentIndex + 1} / ${totalCount}`
+      : '—';
+  }
+  if (prevBtn) {
+    prevBtn.disabled = currentIndex <= 0;
+  }
+  if (nextBtn) {
+    nextBtn.disabled = currentIndex < 0 || currentIndex >= totalCount - 1;
+  }
   const local = result.local_input || {};
   const cloud = result.cloud_audit || {};
   const verdict = result.rehydrated_verdict || {};
@@ -742,6 +770,10 @@ export function openInspectionDrawer(result, { preserveTab = false, offerTitle =
 
   if (!preserveTab) {
     switchDrawerTab('report');
+  }
+  const scrollBody = document.getElementById('drawer-scroll-body');
+  if (scrollBody) {
+    scrollBody.scrollTop = 0;
   }
   drawer.classList.remove('hidden');
   document.body.classList.add('overflow-hidden');
