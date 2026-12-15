@@ -1,0 +1,63 @@
+%PDF-1.4
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 2133 >>
+stream
+BT /F2 12 Tf 1 0 0 1 50 792 Tm (PABLO RUIZ MONTERO) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 774 Tm (Junior Data Analyst) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 742 Tm (DATOS PERSONALES) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 724 Tm (Nombre completo: Pablo Ruiz Montero) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 710 Tm (DNI: 47192835B) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 692 Tm (Fecha de nacimiento: 12/09/1998 \(28 años\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 678 Tm (Género: Hombre) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 664 Tm (Nacionalidad: Española) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 650 Tm (Dirección: Calle de San Vicente 18, 1º A, 48001 Bilbao, España) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 636 Tm (Teléfono: +34 618 330 741) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 622 Tm (Email: pablo.ruiz.analyst@ejemplo-correo.es) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 608 Tm (LinkedIn: https://www.linkedin.com/in/pablo-ruiz-analyst-demo) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 580 Tm (RESUMEN PROFESIONAL) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 562 Tm (Analista de datos junior con 1,5 años de experiencia en reporting comercial, consultas) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 548 Tm (SQL y automatización básica de informes en Python.) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 520 Tm (EXPERIENCIA PROFESIONAL) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 502 Tm (1. Junior Data Analyst — RetailNorte S.A. \(2024 - Actualidad\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 488 Tm (- Construcción de dashboards ejecutivos en Power BI conectados a PostgreSQL.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 474 Tm (- Scripts semanales en Python \(Pandas\) para consolidar ficheros CSV de ventas y stock.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 460 Tm (- Análisis descriptivo de cohortes de clientes y métricas de conversión.) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 432 Tm (FORMACIÓN) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 414 Tm (- Grado en Economía \(2017 - 2021\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 400 Tm (- Bootcamp en Data Analytics \(2023\)) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 372 Tm (STACK TÉCNICO) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 354 Tm (- SQL, Power BI, Excel avanzado, Python \(Pandas, Matplotlib\), PostgreSQL) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 326 Tm (IDIOMAS) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 308 Tm (- Español: Nativo | Inglés: B2) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000123 00000 n 
+0000000220 00000 n 
+0000000322 00000 n 
+0000000458 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2643
+%%EOF

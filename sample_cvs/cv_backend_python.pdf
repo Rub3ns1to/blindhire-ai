@@ -1,0 +1,77 @@
+%PDF-1.4
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 3433 >>
+stream
+BT /F2 12 Tf 1 0 0 1 50 792 Tm (JAVIER ORTEGA DOMÍNGUEZ) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 774 Tm (Desarrollador Backend Python) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 742 Tm (DATOS PERSONALES) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 724 Tm (Nombre completo: Javier Ortega Domínguez) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 710 Tm (NIE: X7482915M) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 692 Tm (Fecha de nacimiento: 22/08/1996 \(30 años\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 678 Tm (Género: Hombre) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 664 Tm (Nacionalidad: Española / Argentina) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 650 Tm (Dirección: Carrer de Balmes 132, 3º 1ª, 08008 Barcelona, España) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 636 Tm (Teléfono: +34 678 304 519) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 622 Tm (Email: javier.ortega.backend@ejemplo-correo.es) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 608 Tm (LinkedIn: https://www.linkedin.com/in/javier-ortega-python-demo) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 594 Tm (GitHub: https://github.com/jortega-py-demo) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 566 Tm (RESUMEN PROFESIONAL) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 548 Tm (Desarrollador Backend Python con 4 años de experiencia diseñando APIs REST de alto) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 534 Tm (rendimiento con FastAPI y Django, gestión de bases de datos relacionales y en memoria) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 520 Tm (\(PostgreSQL, Redis\), colas asíncronas y testing automatizado.) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 492 Tm (EXPERIENCIA PROFESIONAL) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 474 Tm (1. Backend Python Developer — FinTech Pulse BCN \(2023 - Actualidad\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 460 Tm (- Diseño y mantenimiento de microservicios en FastAPI con validación Pydantic v2,) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 446 Tm (autenticación JWT y OAuth2.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 432 Tm (- Optimización de consultas SQL en PostgreSQL con SQLAlchemy async y caché distribuida) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 418 Tm (en Redis.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 404 Tm (- Implementación de tareas asíncronas y colas de mensajería con Celery y RabbitMQ.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 390 Tm (- Cobertura de tests superior al 85 % con Pytest, httpx y pipelines CI/CD en GitHub) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 376 Tm (Actions.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 348 Tm (2. Junior Python Developer — WebFactory Digital \(2021 - 2023\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 334 Tm (- Desarrollo de APIs con Django REST Framework e integración de pasarelas de pago vía) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 320 Tm (webhooks.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 306 Tm (- Contenerización de entornos de desarrollo y staging con Docker Compose y Nginx.) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 278 Tm (FORMACIÓN) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 260 Tm (- CFGS Desarrollo de Aplicaciones Web \(DAW\) \(2019 - 2021\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 246 Tm (- Certificación Python Institute PCAP) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 218 Tm (STACK TÉCNICO) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 200 Tm (- Frameworks & Lenguajes: Python 3.12, FastAPI, Django, SQLAlchemy, Pydantic) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 186 Tm (- Datos y Caché: PostgreSQL, Redis, Celery, RabbitMQ) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 172 Tm (- Calidad y Despliegue: Pytest, Docker, Docker Compose, Nginx, GitHub Actions, OpenAPI) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 144 Tm (IDIOMAS) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 126 Tm (- Español: Nativo) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 112 Tm (- Catalán: Avanzado) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 98 Tm (- Inglés: B2) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000123 00000 n 
+0000000220 00000 n 
+0000000322 00000 n 
+0000000458 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+3943
+%%EOF

@@ -1,0 +1,68 @@
+%PDF-1.4
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 2551 >>
+stream
+BT /F2 12 Tf 1 0 0 1 50 792 Tm (MARCOS DELGADO PRADO) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 774 Tm (Junior Machine Learning Engineer) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 742 Tm (DATOS PERSONALES) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 724 Tm (Nombre completo: Marcos Delgado Prado) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 710 Tm (DNI: 49302817H) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 692 Tm (Fecha de nacimiento: 09/07/1999 \(27 años\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 678 Tm (Género: Hombre) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 664 Tm (Nacionalidad: Española) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 650 Tm (Dirección: Calle de Luchana 29, 2º B, 28010 Madrid, España) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 636 Tm (Teléfono: +34 639 501 274) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 622 Tm (Email: marcos.delgado.ml@ejemplo-correo.es) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 608 Tm (LinkedIn: https://www.linkedin.com/in/marcos-delgado-ml-demo) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 594 Tm (GitHub: https://github.com/mdelgado-ml-demo) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 566 Tm (RESUMEN PROFESIONAL) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 548 Tm (Graduado en Estadística Aplicada con 1 año de experiencia desarrollando modelos) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 534 Tm (supervisados en producción, pipelines de entrenamiento reproducibles y APIs de) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 520 Tm (inferencia en Python.) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 492 Tm (EXPERIENCIA PROFESIONAL) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 474 Tm (1. Junior ML Engineer — PredictLab S.L. \(2025 - Actualidad\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 460 Tm (- Entrenamiento y optimización de modelos LightGBM y XGBoost para predicción de demanda) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 446 Tm (y scoring de propensión.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 432 Tm (- Extracción de embeddings visuales con PyTorch para categorización automática de) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 418 Tm (creatividades.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 404 Tm (- Orquestación de pipelines en Apache Airflow y empaquetado de modelos con FastAPI y) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 390 Tm (Docker.) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 362 Tm (FORMACIÓN) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 344 Tm (- Grado en Estadística Aplicada — Universidad Carlos III de Madrid \(2020 - 2024\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 330 Tm (- Especialización en Machine Learning en Producción) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 302 Tm (STACK TÉCNICO) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 284 Tm (- Python, SQL, Scikit-learn, LightGBM, PyTorch, OpenCV, Airflow, Docker, Git) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 256 Tm (IDIOMAS) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 238 Tm (- Español: Nativo | Inglés: C1) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000123 00000 n 
+0000000220 00000 n 
+0000000322 00000 n 
+0000000458 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+3061
+%%EOF

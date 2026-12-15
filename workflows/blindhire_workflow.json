@@ -1,0 +1,539 @@
+{
+  "name": "BlindHire AI - Cribado Ciego RGPD (Local + Cloud)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ZONA 1: LOCAL SEGURA (Privacidad RGPD)\nNingún dato personal sale de esta zona.\n1. Webhook recibe PDF o texto.\n2. Capa 1: Regex determinista (DNI/NIE, Tel, Email, URLs) + ID CAND-XXXX.\n3. Capa 2: Ollama (qwen3.5:4b) detecta nombre, edad, género y dirección.\n4. Guardrail anti-fugas + Bóveda temporal en Redis (TTL 1h).",
+        "height": 200,
+        "width": 1120,
+        "color": 4
+      },
+      "id": "note-zona-1",
+      "name": "Sticky Note Zona 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 40]
+    },
+    {
+      "parameters": {
+        "content": "## ZONA 2: EVALUACIÓN TÉCNICA CIEGA (Cloud / Fallback)\nSolo recibe la oferta y el CV ciego [CAND-XXXX].\nSi OPENROUTER_API_KEY está configurada y no se fuerza fallback, evalúa en la nube.\nSi no hay clave o se activa modo pruebas, usa qwen3.5:4b local.",
+        "height": 200,
+        "width": 760,
+        "color": 6
+      },
+      "id": "note-zona-2",
+      "name": "Sticky Note Zona 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1340, 40]
+    },
+    {
+      "parameters": {
+        "content": "## ZONA 3: CIERRE Y RE-HIDRATACIÓN (Local)\nConsulta Redis con CAND-XXXX, recombina el veredicto técnico con el nombre real en local, registra auditoría sin PII y responde al frontend.\nRama opcional: alerta Telegram si score >= 7 y TELEGRAM_ENABLED=true.",
+        "height": 200,
+        "width": 780,
+        "color": 5
+      },
+      "id": "note-zona-3",
+      "name": "Sticky Note Zona 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [2160, 40]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "blindhire-screen",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 360],
+      "webhookId": "blindhire-screen"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-is-pdf",
+              "leftValue": "={{ Boolean($binary && ($binary.file || $binary.data)) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-archivo-pdf",
+      "name": "IF Archivo PDF",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [380, 360]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "={{ $binary.file ? 'file' : 'data' }}",
+        "options": {}
+      },
+      "id": "extraer-texto-pdf",
+      "name": "Extraer Texto PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [600, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst payload = raw.body ?? raw;\n\nreturn [\n  {\n    json: {\n      text: String(payload.cv_text ?? payload.text ?? '').trim(),\n      job_offer: String(payload.job_offer ?? '').trim(),\n      evaluator_mode: String(payload.evaluator_mode ?? 'auto').trim(),\n      source_type: 'text'\n    }\n  }\n];"
+      },
+      "id": "normalizar-entrada-texto",
+      "name": "Normalizar Entrada Texto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [600, 480]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst webhookRaw = $('Webhook Trigger').first().json;\nconst webhookPayload = webhookRaw.body ?? webhookRaw;\n\nconst rawText = String(item.text ?? item.cv_text ?? webhookPayload.cv_text ?? '').trim();\nconst jobOffer = String(item.job_offer ?? webhookPayload.job_offer ?? '').trim();\nconst evaluatorMode = String(item.evaluator_mode ?? webhookPayload.evaluator_mode ?? 'auto').trim();\nconst sourceType = item.source_type === 'text' ? 'text' : 'pdf';\n\nif (!rawText) {\n  throw new Error('No se recibió texto legible en el CV.');\n}\nif (!jobOffer) {\n  throw new Error('La descripción de la oferta de empleo es obligatoria.');\n}\n\nconst randomHex = Math.floor(0x1000 + Math.random() * 0xEFFF).toString(16).toUpperCase();\nconst candidateId = `CAND-${randomHex}`;\n\nconst detections = [];\nconst seen = new Set();\nconst addDetection = (type, label, original, masked) => {\n  const clean = String(original || '').trim();\n  if (!clean) return;\n  const key = `${type}::${clean}`;\n  if (seen.has(key)) return;\n  seen.add(key);\n  detections.push({\n    layer: 'Capa 1 (Regex)',\n    type,\n    label,\n    original: clean,\n    masked\n  });\n};\n\nlet scrubbed = rawText;\n\n// 1. Emails\nconst emailRe = /[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}/g;\nscrubbed = scrubbed.replace(emailRe, (match) => {\n  addDetection('email', 'Email', match, '[EMAIL_REDACTED]');\n  return '[EMAIL_REDACTED]';\n});\n\n// 2. URLs personales (LinkedIn, GitHub, webs)\nconst urlRe = /https?:\\/\\/[^\\s<>\"{}|\\\\^`\\[\\]]+|(?:www\\.)?(?:linkedin\\.com\\/in|github\\.com)\\/[a-zA-Z0-9_.\\-]+/gi;\nscrubbed = scrubbed.replace(urlRe, (match) => {\n  addDetection('url', 'Enlace personal', match, '[URL_REDACTED]');\n  return '[URL_REDACTED]';\n});\n\n// 3. DNI / NIE españoles\nconst dniNieRe = /\\b(?:[XYZ]\\s?[-.]?\\s?\\d{7}\\s?[-.]?\\s?[A-Z]|\\d{8}\\s?[-.]?\\s?[A-HJ-NP-TV-Z])\\b/gi;\nscrubbed = scrubbed.replace(dniNieRe, (match) => {\n  addDetection('dni_nie', 'DNI / NIE', match, '[DNI_NIE_REDACTED]');\n  return '[DNI_NIE_REDACTED]';\n});\n\n// 4. Teléfonos (solo si suman al menos 9 dígitos para no tocar años o versiones)\nconst phoneRe = /(?:\\+?\\d{1,3}[\\s.-]?)?(?:\\(?\\d{2,4}\\)?[\\s.-]?)?\\d{3}[\\s.-]?\\d{2,3}[\\s.-]?\\d{2,3}\\b/g;\nscrubbed = scrubbed.replace(phoneRe, (match) => {\n  const digits = match.replace(/\\D/g, '');\n  if (digits.length < 9 || digits.length > 15) return match;\n  addDetection('phone', 'Teléfono', match, '[PHONE_REDACTED]');\n  return '[PHONE_REDACTED]';\n});\n\nreturn [\n  {\n    json: {\n      candidate_id: candidateId,\n      source_type: sourceType,\n      raw_cv_text: rawText,\n      layer1_text: scrubbed,\n      layer1_detections: detections,\n      job_offer: jobOffer,\n      evaluator_mode: evaluatorMode\n    }\n  }\n];"
+      },
+      "id": "capa-1-regex",
+      "name": "Capa 1 - Filtro Regex y ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [820, 360]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.OLLAMA_BASE_URL || 'http://host.docker.internal:11434') + '/api/chat' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: $env.OLLAMA_MODEL || 'qwen3.5:4b',\n  stream: false,\n  think: false,\n  format: 'json',\n  options: {\n    temperature: 0.1,\n    num_ctx: 8192\n  },\n  messages: [\n    {\n      role: 'system',\n      content: 'Eres un motor estricto de anonimización RGPD. Devuelve ÚNICAMENTE un objeto JSON válido sin texto adicional ni markdown. Debes extraer datos personales residuales (nombre completo, fecha de nacimiento o edad, género, nacionalidad, dirección postal, otros identificadores personales) y devolver el texto del CV con esos datos sustituidos por marcadores: [NOMBRE_REDACTED], [EDAD_FECHA_REDACTED], [GENERO_REDACTED], [NACIONALIDAD_REDACTED], [DIRECCION_REDACTED], [PII_REDACTED]. Mantén intactos los marcadores existentes ([EMAIL_REDACTED], [PHONE_REDACTED], [DNI_NIE_REDACTED], [URL_REDACTED]) y toda la experiencia técnica, formación, tecnologías e idiomas.'\n    },\n    {\n      role: 'user',\n      content: 'Analiza el siguiente CV ya pre-filtrado por Regex y devuelve JSON con exactamente esta estructura: {\"pii_encontrada\":{\"nombre_completo\":string|null,\"fecha_nacimiento_o_edad\":string|null,\"genero\":string|null,\"nacionalidad\":string|null,\"direccion_postal\":string|null,\"otros_identificadores\":string[]},\"blind_cv_text\":string}.\\n\\nCV:\\n' + $json.layer1_text\n    }\n  ]\n}) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "capa-2-ollama",
+      "name": "Capa 2 - Ollama Anonimizacion",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1040, 360]
+    },
+    {
+      "parameters": {
+        "jsCode": "const prev = $('Capa 1 - Filtro Regex y ID').first().json;\nconst ollamaRaw = $input.first().json;\n\nconst cleanModelText = (val) => {\n  let s = String(val ?? '').trim();\n  s = s.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();\n  s = s.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n  return s;\n};\n\nconst rawContent = ollamaRaw?.message?.content ?? ollamaRaw?.response ?? '{}';\nlet parsed = {};\ntry {\n  parsed = JSON.parse(cleanModelText(rawContent));\n} catch {\n  const text = cleanModelText(rawContent);\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  if (start !== -1 && end > start) {\n    try {\n      parsed = JSON.parse(text.slice(start, end + 1));\n    } catch {\n      parsed = {};\n    }\n  }\n}\n\nconst pii = parsed.pii_encontrada && typeof parsed.pii_encontrada === 'object'\n  ? parsed.pii_encontrada\n  : {};\n\n// Fallback determinista por etiquetas si el modelo devolvió texto muy corto o vacío\nlet blindText = typeof parsed.blind_cv_text === 'string' ? parsed.blind_cv_text.trim() : '';\nif (!blindText || blindText.length < prev.layer1_text.length * 0.35) {\n  blindText = prev.layer1_text;\n}\n\nconst escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\nconst detections = [...(prev.layer1_detections || [])];\nconst seen = new Set(detections.map((d) => `${d.type}::${d.original}`));\n\nconst addLayer2 = (type, label, original, masked) => {\n  const clean = String(original || '').trim();\n  if (!clean || clean.toLowerCase() === 'null' || clean.startsWith('[')) return;\n  const key = `${type}::${clean}`;\n  if (!seen.has(key)) {\n    seen.add(key);\n    detections.push({\n      layer: 'Capa 2 (Ollama ' + ($env.OLLAMA_MODEL || 'qwen3.5:4b') + ')',\n      type,\n      label,\n      original: clean,\n      masked\n    });\n  }\n};\n\n// Heurística auxiliar por etiquetas explícitas en español por si faltó alguna entidad\nconst labelPatterns = [\n  { key: 'nombre_completo', type: 'name', label: 'Nombre completo', mask: '[NOMBRE_REDACTED]', re: /(?:Nombre(?:\\s+completo)?|Candidato\\/a)\\s*:\\s*(.+)/i },\n  { key: 'fecha_nacimiento_o_edad', type: 'dob_age', label: 'Edad / Nacimiento', mask: '[EDAD_FECHA_REDACTED]', re: /(?:Fecha\\s+de\\s+nacimiento|Nacimiento|Edad)\\s*:\\s*(.+)/i },\n  { key: 'genero', type: 'gender', label: 'Género', mask: '[GENERO_REDACTED]', re: /(?:G[eé]nero|Sexo)\\s*:\\s*(.+)/i },\n  { key: 'nacionalidad', type: 'nationality', label: 'Nacionalidad', mask: '[NACIONALIDAD_REDACTED]', re: /Nacionalidad\\s*:\\s*(.+)/i },\n  { key: 'direccion_postal', type: 'address', label: 'Dirección postal', mask: '[DIRECCION_REDACTED]', re: /(?:Direcci[oó]n(?:\\s+postal)?|Domicilio)\\s*:\\s*(.+)/i }\n];\n\nfor (const item of labelPatterns) {\n  if (!pii[item.key]) {\n    const m = prev.raw_cv_text.match(item.re);\n    if (m && m[1]) {\n      pii[item.key] = m[1].trim();\n    }\n  }\n}\n\nif (!pii.nombre_completo) {\n  const firstLine = prev.raw_cv_text.split(/\\r?\\n/).map((l) => l.trim()).find(Boolean) || '';\n  if (firstLine && firstLine.split(/\\s+/).length >= 2 && firstLine.split(/\\s+/).length <= 5 && !firstLine.includes(':')) {\n    pii.nombre_completo = firstLine;\n  }\n}\n\nconst replacements = [\n  { val: pii.nombre_completo, type: 'name', label: 'Nombre completo', mask: '[NOMBRE_REDACTED]' },\n  { val: pii.fecha_nacimiento_o_edad, type: 'dob_age', label: 'Edad / Nacimiento', mask: '[EDAD_FECHA_REDACTED]' },\n  { val: pii.genero, type: 'gender', label: 'Género', mask: '[GENERO_REDACTED]' },\n  { val: pii.nacionalidad, type: 'nationality', label: 'Nacionalidad', mask: '[NACIONALIDAD_REDACTED]' },\n  { val: pii.direccion_postal, type: 'address', label: 'Dirección postal', mask: '[DIRECCION_REDACTED]' }\n];\n\nfor (const rep of replacements) {\n  if (rep.val && typeof rep.val === 'string') {\n    addLayer2(rep.type, rep.label, rep.val, rep.mask);\n    const re = new RegExp(escapeRegExp(rep.val.trim()), 'gi');\n    blindText = blindText.replace(re, rep.mask);\n  }\n}\n\nif (Array.isArray(pii.otros_identificadores)) {\n  for (const extra of pii.otros_identificadores) {\n    if (extra && typeof extra === 'string' && extra.trim().length >= 3) {\n      addLayer2('other_pii', 'Dato contextual', extra, '[PII_REDACTED]');\n      blindText = blindText.replace(new RegExp(escapeRegExp(extra.trim()), 'gi'), '[PII_REDACTED]');\n    }\n  }\n}\n\n// Guardrail anti-fugas: re-aplicar tokens individuales del nombre (>= 3 chars) y Regex Capa 1\nif (pii.nombre_completo && typeof pii.nombre_completo === 'string') {\n  const nameTokens = pii.nombre_completo.trim().split(/\\s+/).filter((t) => t.length >= 3);\n  for (const token of nameTokens) {\n    const tokenRe = new RegExp(`\\\\b${escapeRegExp(token)}\\\\b`, 'gi');\n    blindText = blindText.replace(tokenRe, '[NOMBRE_REDACTED]');\n  }\n}\n\nblindText = blindText\n  .replace(/[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}/g, '[EMAIL_REDACTED]')\n  .replace(/https?:\\/\\/[^\\s<>\"{}|\\\\^`\\[\\]]+|(?:www\\.)?(?:linkedin\\.com\\/in|github\\.com)\\/[a-zA-Z0-9_.\\-]+/gi, '[URL_REDACTED]')\n  .replace(/\\b(?:[XYZ]\\s?[-.]?\\s?\\d{7}\\s?[-.]?\\s?[A-Z]|\\d{8}\\s?[-.]?\\s?[A-HJ-NP-TV-Z])\\b/gi, '[DNI_NIE_REDACTED]')\n  .replace(/(?:\\+?\\d{1,3}[\\s.-]?)?(?:\\(?\\d{2,4}\\)?[\\s.-]?)?\\d{3}[\\s.-]?\\d{2,3}[\\s.-]?\\d{2,3}\\b/g, (m) => {\n    const digits = m.replace(/\\D/g, '');\n    return digits.length >= 9 && digits.length <= 15 ? '[PHONE_REDACTED]' : m;\n  });\n\nconst outboundBlindCv = `[${prev.candidate_id}]\\n${blindText}`;\n\n// Verificación determinista de 0 fugas\nlet leakDetected = false;\nif (/[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}/.test(outboundBlindCv)) leakDetected = true;\nif (/\\b(?:[XYZ]\\d{7}[A-Z]|\\d{8}[A-HJ-NP-TV-Z])\\b/i.test(outboundBlindCv)) leakDetected = true;\nfor (const d of detections) {\n  if (d.original && d.original.length >= 4 && outboundBlindCv.toLowerCase().includes(d.original.toLowerCase())) {\n    leakDetected = true;\n  }\n}\n\nconst candidateName = pii.nombre_completo && String(pii.nombre_completo).trim()\n  ? String(pii.nombre_completo).trim()\n  : `Candidato ${prev.candidate_id}`;\n\nconst vaultPayload = {\n  candidate_id: prev.candidate_id,\n  candidate_name: candidateName,\n  pii,\n  detections,\n  created_at: new Date().toISOString()\n};\n\nconst ttlSeconds = Number($env.REDIS_VAULT_TTL || 3600) || 3600;\n\nreturn [\n  {\n    json: {\n      candidate_id: prev.candidate_id,\n      source_type: prev.source_type,\n      raw_cv_preview: prev.raw_cv_text.slice(0, 700),\n      job_offer: prev.job_offer,\n      evaluator_mode: prev.evaluator_mode,\n      candidate_name: candidateName,\n      detections,\n      outbound_blind_cv: outboundBlindCv,\n      zero_leak_verified: !leakDetected,\n      redis_key: `blindhire:vault:${prev.candidate_id}`,\n      redis_value: JSON.stringify(vaultPayload),\n      redis_ttl: ttlSeconds\n    }\n  }\n];"
+      },
+      "id": "guardrail-y-boveda",
+      "name": "Guardrail Anti-Fugas y Boveda",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1240, 360]
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "={{ $json.redis_key }}",
+        "value": "={{ $json.redis_value }}",
+        "expire": true,
+        "ttl": "={{ $json.redis_ttl }}"
+      },
+      "id": "redis-set-boveda",
+      "name": "Redis SET Boveda 1h",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1440, 360],
+      "credentials": {
+        "redis": {
+          "id": "blindhire-redis-cred",
+          "name": "BlindHire Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-openrouter-ready",
+              "leftValue": "={{ Boolean($env.OPENROUTER_API_KEY && $env.OPENROUTER_API_KEY.trim() !== '' && !$env.OPENROUTER_API_KEY.includes('tu_clave')) && $('Guardrail Anti-Fugas y Boveda').first().json.evaluator_mode !== 'local_fallback' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-openrouter-cloud",
+      "name": "IF Usar OpenRouter Cloud",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1640, 360]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.OPENROUTER_API_KEY }}"
+            },
+            {
+              "name": "HTTP-Referer",
+              "value": "={{ $env.OPENROUTER_SITE_URL || 'http://localhost:8080' }}"
+            },
+            {
+              "name": "X-Title",
+              "value": "={{ $env.OPENROUTER_APP_NAME || 'BlindHire AI' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: $env.OPENROUTER_MODEL || 'openai/gpt-4o-mini',\n  temperature: 0.2,\n  response_format: { type: 'json_object' },\n  messages: [\n    {\n      role: 'system',\n      content: 'Eres un Tech Lead y evaluador técnico imparcial. Evalúas únicamente competencias técnicas, experiencia e idiomas a partir de un CV anónimo (sin nombre, género, edad, nacionalidad ni contacto). Responde EXCLUSIVAMENTE en JSON válido en español con estas claves exactas: {\"score\": number (entero 1-10), \"recommendation\": \"Recomendado\"|\"En revisión\"|\"Descartado\", \"summary\": string, \"strengths\": string[], \"gaps\": string[], \"interview_questions\": string[] (exactamente 5 preguntas técnicas personalizadas)}.'\n    },\n    {\n      role: 'user',\n      content: 'OFERTA DE EMPLEO:\\n' + $('Guardrail Anti-Fugas y Boveda').first().json.job_offer + '\\n\\nCV ANONIMIZADO:\\n' + $('Guardrail Anti-Fugas y Boveda').first().json.outbound_blind_cv\n    }\n  ]\n}) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "evaluacion-cloud-openrouter",
+      "name": "Evaluacion Cloud - OpenRouter",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1860, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.OLLAMA_BASE_URL || 'http://host.docker.internal:11434') + '/api/chat' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: $env.OLLAMA_MODEL || 'qwen3.5:4b',\n  stream: false,\n  think: false,\n  format: 'json',\n  options: {\n    temperature: 0.2,\n    num_ctx: 8192\n  },\n  messages: [\n    {\n      role: 'system',\n      content: 'Eres un Tech Lead y evaluador técnico imparcial. Evalúas únicamente competencias técnicas, experiencia e idiomas a partir de un CV anónimo (sin nombre, género, edad, nacionalidad ni contacto). Responde EXCLUSIVAMENTE en JSON válido en español con estas claves exactas: {\"score\": number (entero 1-10), \"recommendation\": \"Recomendado\"|\"En revisión\"|\"Descartado\", \"summary\": string, \"strengths\": string[], \"gaps\": string[], \"interview_questions\": string[] (exactamente 5 preguntas técnicas personalizadas)}.'\n    },\n    {\n      role: 'user',\n      content: 'OFERTA DE EMPLEO:\\n' + $('Guardrail Anti-Fugas y Boveda').first().json.job_offer + '\\n\\nCV ANONIMIZADO:\\n' + $('Guardrail Anti-Fugas y Boveda').first().json.outbound_blind_cv\n    }\n  ]\n}) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "evaluacion-fallback-ollama",
+      "name": "Evaluacion Fallback - Ollama",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1860, 480]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawResp = $input.first().json;\nconst isOpenRouter = Array.isArray(rawResp?.choices);\n\nconst cleanModelText = (val) => {\n  let s = String(val ?? '').trim();\n  s = s.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();\n  s = s.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n  return s;\n};\n\nconst rawContent = isOpenRouter\n  ? (rawResp.choices?.[0]?.message?.content ?? '{}')\n  : (rawResp?.message?.content ?? rawResp?.response ?? '{}');\n\nlet verdict = {};\ntry {\n  verdict = JSON.parse(cleanModelText(rawContent));\n} catch {\n  const text = cleanModelText(rawContent);\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  if (start !== -1 && end > start) {\n    try {\n      verdict = JSON.parse(text.slice(start, end + 1));\n    } catch {\n      verdict = {};\n    }\n  }\n}\n\nlet score = Number(verdict.score);\nif (!Number.isFinite(score)) score = 5;\nscore = Math.max(1, Math.min(10, Math.round(score)));\n\nconst trafficLight = score >= 7 ? 'green' : (score >= 5 ? 'amber' : 'red');\nconst recommendationLabel = score >= 7\n  ? 'Recomendado para entrevista'\n  : (score >= 5 ? 'En revisión técnica' : 'Descartado por encaje');\n\nconst normalizeList = (arr, fallback) => {\n  if (!Array.isArray(arr)) return fallback;\n  const items = arr.map((x) => String(x || '').trim()).filter(Boolean);\n  return items.length ? items : fallback;\n};\n\nlet questions = normalizeList(verdict.interview_questions, [\n  'Describe el proyecto técnico más complejo de tu CV y las decisiones de arquitectura que tomaste.',\n  '¿Cómo gestionas la seguridad, el control de accesos y el cumplimiento normativo en producción?',\n  '¿Qué métricas o logs utilizas para diagnosticar cuellos de botella o incidencias críticas?',\n  'Explica cómo automatizas despliegues y pruebas para evitar errores manuales.',\n  '¿Qué tecnología de la oferta dominas menos y cómo abordarías tu curva de aprendizaje?'\n]);\n\nwhile (questions.length < 5) {\n  questions.push(`Profundiza en tu experiencia práctica con las herramientas clave de la oferta (pregunta ${questions.length + 1}).`);\n}\nquestions = questions.slice(0, 5);\n\nconst modelUsed = isOpenRouter\n  ? (rawResp.model || $env.OPENROUTER_MODEL || 'openai/gpt-4o-mini')\n  : ($env.OLLAMA_MODEL || 'qwen3.5:4b');\n\nreturn [\n  {\n    json: {\n      evaluator_used: isOpenRouter ? 'openrouter_cloud' : 'ollama_local_fallback',\n      model_used: modelUsed,\n      score,\n      traffic_light: trafficLight,\n      recommendation_label: verdict.recommendation || recommendationLabel,\n      summary: String(verdict.summary || 'Evaluación técnica ciega completada sobre competencias y experiencia.'),\n      strengths: normalizeList(verdict.strengths, ['Perfil técnico alineado con los requisitos principales']),\n      gaps: normalizeList(verdict.gaps, ['Sin carencias críticas detectadas en el CV ciego']),\n      interview_questions: questions\n    }\n  }\n];"
+      },
+      "id": "normalizar-veredicto",
+      "name": "Normalizar Veredicto Ciego",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2080, 360]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "vault_raw",
+        "key": "={{ $('Guardrail Anti-Fugas y Boveda').first().json.redis_key }}"
+      },
+      "id": "redis-get-rehidratacion",
+      "name": "Redis GET Re-hidratacion",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2280, 360],
+      "credentials": {
+        "redis": {
+          "id": "blindhire-redis-cred",
+          "name": "BlindHire Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const vaultContainer = $input.first().json;\nconst guardData = $('Guardrail Anti-Fugas y Boveda').first().json;\nconst verdict = $('Normalizar Veredicto Ciego').first().json;\n\nlet vault = {};\nconst rawVault = vaultContainer?.vault_raw;\nlet rehydratedFromRedis = false;\n\nif (typeof rawVault === 'string' && rawVault.trim()) {\n  try {\n    vault = JSON.parse(rawVault);\n    rehydratedFromRedis = true;\n  } catch {\n    vault = {};\n  }\n} else if (rawVault && typeof rawVault === 'object') {\n  vault = rawVault;\n  rehydratedFromRedis = true;\n}\n\nconst candidateName = vault.candidate_name || guardData.candidate_name || `Candidato ${guardData.candidate_id}`;\nconst detections = Array.isArray(vault.detections) ? vault.detections : (guardData.detections || []);\nconst timestamp = new Date().toISOString();\n\n// Log de auditoría estrictamente libre de PII\nconsole.log(JSON.stringify({\n  event: 'blindhire_audit',\n  candidate_id: guardData.candidate_id,\n  evaluator_used: verdict.evaluator_used,\n  model_used: verdict.model_used,\n  score: verdict.score,\n  zero_leak_verified: guardData.zero_leak_verified,\n  pii_blocked_count: detections.length,\n  rehydrated_from_redis: rehydratedFromRedis,\n  timestamp\n}));\n\nreturn [\n  {\n    json: {\n      candidate_id: guardData.candidate_id,\n      timestamp,\n      local_input: {\n        source_type: guardData.source_type,\n        candidate_name: candidateName,\n        raw_preview: guardData.raw_cv_preview,\n        total_pii_blocked: detections.length,\n        detections,\n        redis_key: guardData.redis_key,\n        redis_ttl: guardData.redis_ttl\n      },\n      cloud_audit: {\n        outbound_blind_cv: guardData.outbound_blind_cv,\n        zero_leak_verified: guardData.zero_leak_verified,\n        evaluator_used: verdict.evaluator_used,\n        model_used: verdict.model_used,\n        job_offer_excerpt: guardData.job_offer.slice(0, 260)\n      },\n      rehydrated_verdict: {\n        candidate_id: guardData.candidate_id,\n        candidate_name: candidateName,\n        score: verdict.score,\n        traffic_light: verdict.traffic_light,\n        recommendation_label: verdict.recommendation_label,\n        summary: verdict.summary,\n        strengths: verdict.strengths,\n        gaps: verdict.gaps,\n        interview_questions: verdict.interview_questions,\n        rehydrated_from_redis: rehydratedFromRedis\n      }\n    }\n  }\n];"
+      },
+      "id": "rehidratar-y-auditar",
+      "name": "Re-hidratar y Auditar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2480, 360]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "respond-to-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2720, 280]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-telegram-alert",
+              "leftValue": "={{ Number($json.rehydrated_verdict.score) >= 7 && $env.TELEGRAM_ENABLED === 'true' && Boolean($env.TELEGRAM_BOT_TOKEN) && Boolean($env.TELEGRAM_CHAT_ID) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-alerta-telegram",
+      "name": "IF Alerta Telegram Score >= 7",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2720, 480]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.telegram.org/bot' + $env.TELEGRAM_BOT_TOKEN + '/sendMessage' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  chat_id: $env.TELEGRAM_CHAT_ID,\n  text: 'BlindHire AI — Perfil Destacado (' + $json.rehydrated_verdict.score + '/10)\\nCandidato: ' + $json.rehydrated_verdict.candidate_name + ' [' + $json.candidate_id + ']\\nVeredicto: ' + $json.rehydrated_verdict.recommendation_label + '\\nResumen: ' + $json.rehydrated_verdict.summary\n}) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "enviar-alerta-telegram",
+      "name": "Enviar Alerta Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2940, 480]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "IF Archivo PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Archivo PDF": {
+      "main": [
+        [
+          {
+            "node": "Extraer Texto PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Normalizar Entrada Texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer Texto PDF": {
+      "main": [
+        [
+          {
+            "node": "Capa 1 - Filtro Regex y ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Entrada Texto": {
+      "main": [
+        [
+          {
+            "node": "Capa 1 - Filtro Regex y ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capa 1 - Filtro Regex y ID": {
+      "main": [
+        [
+          {
+            "node": "Capa 2 - Ollama Anonimizacion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capa 2 - Ollama Anonimizacion": {
+      "main": [
+        [
+          {
+            "node": "Guardrail Anti-Fugas y Boveda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardrail Anti-Fugas y Boveda": {
+      "main": [
+        [
+          {
+            "node": "Redis SET Boveda 1h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis SET Boveda 1h": {
+      "main": [
+        [
+          {
+            "node": "IF Usar OpenRouter Cloud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Usar OpenRouter Cloud": {
+      "main": [
+        [
+          {
+            "node": "Evaluacion Cloud - OpenRouter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Evaluacion Fallback - Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluacion Cloud - OpenRouter": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Veredicto Ciego",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluacion Fallback - Ollama": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Veredicto Ciego",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Veredicto Ciego": {
+      "main": [
+        [
+          {
+            "node": "Redis GET Re-hidratacion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis GET Re-hidratacion": {
+      "main": [
+        [
+          {
+            "node": "Re-hidratar y Auditar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-hidratar y Auditar": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "IF Alerta Telegram Score >= 7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Alerta Telegram Score >= 7": {
+      "main": [
+        [
+          {
+            "node": "Enviar Alerta Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "blindhire-ai-v1"
+}

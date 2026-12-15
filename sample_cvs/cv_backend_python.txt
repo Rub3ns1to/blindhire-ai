@@ -1,0 +1,42 @@
+JAVIER ORTEGA DOMÍNGUEZ
+Desarrollador Backend Python
+
+DATOS PERSONALES
+Nombre completo: Javier Ortega Domínguez
+NIE: X7482915M
+Fecha de nacimiento: 22/08/1996 (30 años)
+Género: Hombre
+Nacionalidad: Española / Argentina
+Dirección: Carrer de Balmes 132, 3º 1ª, 08008 Barcelona, España
+Teléfono: +34 678 304 519
+Email: javier.ortega.backend@ejemplo-correo.es
+LinkedIn: https://www.linkedin.com/in/javier-ortega-python-demo
+GitHub: https://github.com/jortega-py-demo
+
+RESUMEN PROFESIONAL
+Desarrollador Backend Python con 4 años de experiencia diseñando APIs REST de alto rendimiento con FastAPI y Django, gestión de bases de datos relacionales y en memoria (PostgreSQL, Redis), colas asíncronas y testing automatizado.
+
+EXPERIENCIA PROFESIONAL
+1. Backend Python Developer — FinTech Pulse BCN (2023 - Actualidad)
+- Diseño y mantenimiento de microservicios en FastAPI con validación Pydantic v2, autenticación JWT y OAuth2.
+- Optimización de consultas SQL en PostgreSQL con SQLAlchemy async y caché distribuida en Redis.
+- Implementación de tareas asíncronas y colas de mensajería con Celery y RabbitMQ.
+- Cobertura de tests superior al 85 % con Pytest, httpx y pipelines CI/CD en GitHub Actions.
+
+2. Junior Python Developer — WebFactory Digital (2021 - 2023)
+- Desarrollo de APIs con Django REST Framework e integración de pasarelas de pago vía webhooks.
+- Contenerización de entornos de desarrollo y staging con Docker Compose y Nginx.
+
+FORMACIÓN
+- CFGS Desarrollo de Aplicaciones Web (DAW) (2019 - 2021)
+- Certificación Python Institute PCAP
+
+STACK TÉCNICO
+- Frameworks & Lenguajes: Python 3.12, FastAPI, Django, SQLAlchemy, Pydantic
+- Datos y Caché: PostgreSQL, Redis, Celery, RabbitMQ
+- Calidad y Despliegue: Pytest, Docker, Docker Compose, Nginx, GitHub Actions, OpenAPI
+
+IDIOMAS
+- Español: Nativo
+- Catalán: Avanzado
+- Inglés: B2

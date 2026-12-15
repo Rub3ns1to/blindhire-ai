@@ -1,0 +1,42 @@
+LUCÍA BENÍTEZ MORALES
+Junior AI & Big Data Engineer
+
+DATOS PERSONALES
+Nombre completo: Lucía Benítez Morales
+DNI: 53918402K
+Fecha de nacimiento: 02/11/1999 (27 años)
+Género: Mujer
+Nacionalidad: Española
+Dirección: Avenida de la Constitución 45, Piso 2 Izq., 41004 Sevilla, España
+Teléfono: +34 645 812 904
+Email: lucia.benitez.data@ejemplo-correo.es
+LinkedIn: https://www.linkedin.com/in/lucia-benitez-ai-demo
+GitHub: https://github.com/lbenitez-ml-demo
+
+RESUMEN PROFESIONAL
+Graduada en Ingeniería Informática con Máster en Inteligencia Artificial y Big Data. Experiencia práctica en pipelines ETL, modelos de Machine Learning con PyTorch y Scikit-learn, sistemas RAG con LLMs locales (Ollama) y orquestación de flujos con Docker y n8n.
+
+EXPERIENCIA PROFESIONAL
+1. Junior AI & Data Engineer (Prácticas / Beca) — Analítica Sur S.A. (2025 - Actualidad)
+- Desarrollo de pipelines de ingesta y limpieza de datos en Python (Pandas, Polars, PySpark) sobre PostgreSQL y Parquet.
+- Prototipado de un asistente documental interno con arquitectura RAG usando Ollama, embeddings y Qdrant.
+- Automatización de flujos de enriquecimiento de datos con n8n, webhooks y APIs REST en FastAPI.
+- Empaquetado de servicios de inferencia en Docker Compose para despliegues reproducibles.
+
+2. Data Analyst Junior — RetailMetrics (2024 - 2025)
+- Consultas analíticas SQL complejas, modelado dimensional y cuadros de mando de KPIs.
+- Modelos predictivos de rotación de clientes (churn) con Scikit-learn y validación cruzada.
+
+FORMACIÓN ACADÉMICA
+- Máster de Especialización en Inteligencia Artificial y Big Data (2024 - 2025)
+- Grado en Ingeniería Informática — Universidad de Sevilla (2019 - 2023)
+
+STACK TÉCNICO
+- Lenguajes: Python, SQL, Bash
+- IA & ML: PyTorch, Scikit-learn, LangChain, Ollama, Hugging Face, Prompt Engineering
+- Big Data & Bases de Datos: Apache Spark (PySpark), Pandas, PostgreSQL, Redis, Qdrant
+- MLOps / DevOps: Docker, Docker Compose, Git, FastAPI, n8n, MLflow
+
+IDIOMAS
+- Español: Nativo
+- Inglés: C1 (Advanced)

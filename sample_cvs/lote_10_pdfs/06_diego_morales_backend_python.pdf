@@ -1,0 +1,63 @@
+%PDF-1.4
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 2216 >>
+stream
+BT /F2 12 Tf 1 0 0 1 50 792 Tm (DIEGO MORALES SALGADO) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 774 Tm (Desarrollador Backend Python) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 742 Tm (DATOS PERSONALES) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 724 Tm (Nombre completo: Diego Morales Salgado) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 710 Tm (DNI: 46820193K) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 692 Tm (Fecha de nacimiento: 30/06/1996 \(30 años\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 678 Tm (Género: Hombre) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 664 Tm (Nacionalidad: Española) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 650 Tm (Dirección: Rúa do Franco 44, 2º, 15702 Santiago de Compostela, España) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 636 Tm (Teléfono: +34 671 845 209) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 622 Tm (Email: diego.morales.py@ejemplo-correo.es) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 608 Tm (LinkedIn: https://www.linkedin.com/in/diego-morales-py-demo) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 594 Tm (GitHub: https://github.com/dmorales-backend-demo) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 566 Tm (RESUMEN PROFESIONAL) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 548 Tm (Desarrollador Backend Python con 3 años de experiencia construyendo microservicios REST) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 534 Tm (con FastAPI, bases de datos PostgreSQL y colas asíncronas. Sin experiencia directa) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 520 Tm (entrenando modelos de Machine Learning.) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 492 Tm (EXPERIENCIA PROFESIONAL) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 474 Tm (1. Backend Python Developer — CloudPay Iberia \(2023 - Actualidad\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 460 Tm (- Desarrollo de APIs en FastAPI con Pydantic, JWT y tests automatizados en Pytest.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 446 Tm (- Optimización de SQL en PostgreSQL, caché con Redis y despliegue en Docker Compose.) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 418 Tm (FORMACIÓN) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 400 Tm (- CFGS Desarrollo de Aplicaciones Multiplataforma \(DAM\) \(2020 - 2022\)) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 372 Tm (STACK TÉCNICO) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 354 Tm (- Python, FastAPI, Django, PostgreSQL, Redis, Celery, Docker, GitHub Actions, Pytest) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 326 Tm (IDIOMAS) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 308 Tm (- Español: Nativo | Inglés: B2) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000123 00000 n 
+0000000220 00000 n 
+0000000322 00000 n 
+0000000458 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2726
+%%EOF

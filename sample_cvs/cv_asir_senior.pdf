@@ -1,0 +1,96 @@
+%PDF-1.4
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 5 0 R 7 0 R ] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 3888 >>
+stream
+BT /F2 12 Tf 1 0 0 1 50 792 Tm (CARLOS MENDOZA SERRANO) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 774 Tm (Administrador de Sistemas Linux & DevOps \(ASIR\)) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 742 Tm (DATOS PERSONALES) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 724 Tm (Nombre completo: Carlos Mendoza Serrano) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 710 Tm (DNI: 48291736L) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 692 Tm (Fecha de nacimiento: 14/05/1993 \(33 años\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 678 Tm (Género: Hombre) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 664 Tm (Nacionalidad: Española) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 650 Tm (Dirección: Calle de Alcalá 218, 4º B, 28027 Madrid, España) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 636 Tm (Teléfono: +34 612 498 310) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 622 Tm (Email: carlos.mendoza.asir@ejemplo-correo.es) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 608 Tm (LinkedIn: https://www.linkedin.com/in/carlos-mendoza-asir-demo) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 594 Tm (GitHub: https://github.com/cmendoza-sysadmin-demo) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 566 Tm (RESUMEN PROFESIONAL) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 548 Tm (Técnico Superior en Administración de Sistemas Informáticos en Red \(ASIR\) con 6 años de) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 534 Tm (experiencia administrando infraestructuras Linux en producción, contenedores Docker,) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 520 Tm (automatización con Ansible, hardening de servidores y cumplimiento técnico de RGPD y) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 506 Tm (Esquema Nacional de Seguridad \(ENS\).) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 478 Tm (EXPERIENCIA PROFESIONAL) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 460 Tm (1. Senior Systems Administrator — InfraCloud Ibérica S.L. \(2022 - Actualidad\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 446 Tm (- Administración de clústeres Docker y Kubernetes \(k3s\) para 25+ microservicios con alta) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 432 Tm (disponibilidad.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 418 Tm (- Configuración avanzada de Nginx como proxy inverso, terminación TLS/SSL y balanceo de) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 404 Tm (carga.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 390 Tm (- Automatización de despliegues y parcheo de seguridad en Ubuntu/Debian mediante Ansible) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 376 Tm (y Bash.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 362 Tm (- Implementación de monitorización centralizada con Prometheus, Grafana y Alertmanager.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 348 Tm (- Gestión de redes segmentadas \(VLANs, firewall nftables/UFW, túneles VPN WireGuard\).) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 320 Tm (2. Técnico de Sistemas y Redes — Servicios TI Meseta \(2020 - 2022\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 306 Tm (- Administración de Active Directory, DNS, DHCP y políticas GPO en entornos híbridos) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 292 Tm (Linux/Windows.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 278 Tm (- Copias de seguridad cifradas 3-2-1 con BorgBackup y pruebas periódicas de recuperación) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 264 Tm (ante desastres.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 250 Tm (- Hardening de servidores SSH, Fail2Ban, auditorías de logs y control de accesos por) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 236 Tm (mínimo privilegio.) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 208 Tm (FORMACIÓN Y CERTIFICACIONES) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 190 Tm (- CFGS Administración de Sistemas Informáticos en Red \(ASIR\) — IES Clara del Rey \(2018 -) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 176 Tm (2020\)) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 162 Tm (- Curso de Especialización en Ciberseguridad en Entornos de las Tecnologías de la) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 148 Tm (Información) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 134 Tm (- Certificación Linux Professional Institute LPIC-1) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 106 Tm (STACK TÉCNICO) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 88 Tm (- Sistemas: Debian, Ubuntu Server, RHEL/Rocky Linux, Windows Server) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 74 Tm (- Contenedores y Orquestación: Docker, Docker Compose, Kubernetes \(k3s\)) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 483 >>
+stream
+BT /F1 10 Tf 1 0 0 1 50 792 Tm (- Redes y Seguridad: Nginx, WireGuard, nftables, OpenSSL, Hardening, RGPD/ENS) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 778 Tm (- Automatización y Observabilidad: Ansible, Bash, Python, Git, Prometheus, Grafana,) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 764 Tm (Redis) Tj ET
+BT /F2 12 Tf 1 0 0 1 50 736 Tm (IDIOMAS) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 718 Tm (- Español: Nativo) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 704 Tm (- Inglés: B2 \(lectura técnica fluida y documentación\)) Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000129 00000 n 
+0000000226 00000 n 
+0000000328 00000 n 
+0000000464 00000 n 
+0000004404 00000 n 
+0000004540 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+5074
+%%EOF
