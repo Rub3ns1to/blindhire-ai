@@ -158,6 +158,12 @@ export function renderBatchQueue(queue, { isRunning, onRemove }) {
   }
 }
 
+function getConsistentRecommendation(score) {
+  if (score >= 7) return 'Recomendado';
+  if (score >= 5) return 'En revisión';
+  return 'Descartado';
+}
+
 export function renderOfferCandidatesTable(
   offer,
   { minScore = 0, query = '', sortBy = 'score_desc', onInspect, onRemoveCandidate }
@@ -179,14 +185,27 @@ export function renderOfferCandidatesTable(
   document.getElementById('kpi-red').textContent = String(red);
   document.getElementById('active-offer-heading').textContent = offer?.title?.trim() || 'Oferta actual';
 
+  const revealFinalistsBtn = document.getElementById('btn-reveal-finalists');
+  const hideAllBtn = document.getElementById('btn-hide-all-identities');
+  if (revealFinalistsBtn) {
+    revealFinalistsBtn.disabled = green === 0;
+  }
+  if (hideAllBtn) {
+    const anyRevealed = candidates.some((c) => Boolean(c.identity_revealed));
+    hideAllBtn.classList.toggle('hidden', !anyRevealed);
+  }
+
   const normalizedQuery = query.trim().toLowerCase();
   const filtered = candidates.filter((item) => {
     const verdict = item.rehydrated_verdict || {};
     const score = Number(verdict.score || 0);
     if (score < minScore) return false;
     if (!normalizedQuery) return true;
-    const hay = `${item.candidate_id || ''} ${verdict.candidate_name || ''} ${verdict.summary || ''} ${item.source_filename || ''}`.toLowerCase();
-    return hay.includes(normalizedQuery);
+    const revealed = Boolean(item.identity_revealed);
+    const searchable = revealed
+      ? `${item.candidate_id || ''} ${verdict.candidate_name || ''} ${verdict.summary || ''} ${item.source_filename || ''}`
+      : `${item.candidate_id || ''} ${verdict.summary || ''}`;
+    return searchable.toLowerCase().includes(normalizedQuery);
   });
 
   filtered.sort((a, b) => {
@@ -223,18 +242,35 @@ export function renderOfferCandidatesTable(
     tr.className = 'hover:bg-teal-50/40 cursor-pointer transition';
     tr.addEventListener('click', () => onInspect(item));
 
-    // Candidate Name + ID/File
+    // Candidate Code (Blind mode) or Name (Revealed)
+    const revealed = Boolean(item.identity_revealed);
     const tdName = document.createElement('td');
     tdName.className = 'py-3.5 px-4';
+    const nameRow = document.createElement('div');
+    nameRow.className = 'flex items-center gap-2 flex-wrap';
+
     const nameEl = document.createElement('p');
-    nameEl.className = 'font-semibold text-slate-900 text-sm';
-    nameEl.textContent = verdict.candidate_name || 'Candidato';
+    nameEl.className = revealed
+      ? 'font-semibold text-slate-900 text-sm'
+      : 'font-bold font-mono text-slate-900 text-sm tracking-tight';
+    nameEl.textContent = revealed
+      ? (verdict.candidate_name || 'Candidato')
+      : (item.candidate_id || 'CAND-????');
+    nameRow.appendChild(nameEl);
+
+    if (revealed) {
+      const revPill = document.createElement('span');
+      revPill.className = 'px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-800 border border-teal-200';
+      revPill.textContent = 'Revelado';
+      nameRow.appendChild(revPill);
+    }
+
     const subEl = document.createElement('p');
     subEl.className = 'text-[11px] text-slate-500 mt-0.5';
-    subEl.textContent = item.source_filename
-      ? `${item.candidate_id || ''} · ${item.source_filename}`
-      : (item.candidate_id || '');
-    tdName.append(nameEl, subEl);
+    subEl.textContent = revealed
+      ? (item.source_filename ? `${item.candidate_id || ''} · ${item.source_filename}` : (item.candidate_id || ''))
+      : 'Identidad protegida (modo ciego)';
+    tdName.append(nameRow, subEl);
 
     // Score
     const tdScore = document.createElement('td');
@@ -257,7 +293,7 @@ export function renderOfferCandidatesTable(
       : (score >= 5
         ? 'px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200'
         : 'px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200');
-    statusPill.textContent = verdict.recommendation_label || '—';
+    statusPill.textContent = getConsistentRecommendation(score);
     tdStatus.appendChild(statusPill);
 
     // Summary snippet
@@ -322,15 +358,36 @@ export function switchDrawerTab(tabName) {
   }
 }
 
-export function openInspectionDrawer(result) {
+export function openInspectionDrawer(result, { preserveTab = false } = {}) {
   const drawer = document.getElementById('inspection-drawer');
   const local = result.local_input || {};
   const cloud = result.cloud_audit || {};
   const verdict = result.rehydrated_verdict || {};
   const score = Number(verdict.score || 0);
+  const revealed = Boolean(result.identity_revealed);
 
-  document.getElementById('drawer-cand-name').textContent = verdict.candidate_name || 'Candidato';
-  document.getElementById('drawer-cand-meta').textContent = `${result.candidate_id || 'CAND-????'}${result.source_filename ? ' · ' + result.source_filename : ''}`;
+  const candNameEl = document.getElementById('drawer-cand-name');
+  candNameEl.textContent = revealed
+    ? (verdict.candidate_name || 'Candidato')
+    : (result.candidate_id || 'CAND-????');
+  candNameEl.className = revealed
+    ? 'text-lg font-bold text-slate-900 truncate'
+    : 'text-lg font-bold font-mono text-slate-900 truncate';
+
+  document.getElementById('drawer-cand-meta').textContent = revealed
+    ? `${result.candidate_id || 'CAND-????'}${result.source_filename ? ' · ' + result.source_filename : ''}`
+    : 'Identidad oculta en modo ciego · Pulsa "Revelar identidad" para ver datos personales';
+
+  const toggleBtn = document.getElementById('btn-toggle-drawer-identity');
+  if (toggleBtn) {
+    if (revealed) {
+      toggleBtn.textContent = 'Ocultar identidad';
+      toggleBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition';
+    } else {
+      toggleBtn.textContent = 'Revelar identidad';
+      toggleBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-700 hover:bg-teal-800 text-white transition';
+    }
+  }
 
   const scoreBox = document.getElementById('drawer-score-box');
   document.getElementById('drawer-score').textContent = String(score);
@@ -341,12 +398,45 @@ export function openInspectionDrawer(result) {
       : 'w-14 h-14 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 flex flex-col items-center justify-center shrink-0');
 
   const recBadge = document.getElementById('drawer-rec-badge');
-  recBadge.textContent = verdict.recommendation_label || '—';
+  recBadge.textContent = getConsistentRecommendation(score);
   recBadge.className = score >= 7
     ? 'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800'
     : (score >= 5
       ? 'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800'
       : 'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800');
+
+  // Revealed contact card (visible only when identity is explicitly revealed)
+  const contactBox = document.getElementById('drawer-revealed-contact');
+  const contactItemsEl = document.getElementById('drawer-contact-items');
+  clearEl(contactItemsEl);
+  const detections = Array.isArray(local.detections) ? local.detections : [];
+  if (revealed) {
+    contactBox.classList.remove('hidden');
+    const entries = [
+      { label: 'Nombre completo', value: verdict.candidate_name || local.candidate_name || '—' },
+      ...(result.source_filename ? [{ label: 'Archivo CV', value: result.source_filename }] : [])
+    ];
+    for (const det of detections) {
+      if (['email', 'phone', 'url'].includes(det.type) && det.original) {
+        entries.push({ label: det.label || det.type, value: det.original });
+      }
+    }
+    for (const entry of entries) {
+      const box = document.createElement('div');
+      box.className = 'bg-white border border-teal-100 rounded-lg px-3 py-2 min-w-0';
+      const lbl = document.createElement('p');
+      lbl.className = 'text-[10px] font-semibold uppercase tracking-wider text-teal-700';
+      lbl.textContent = entry.label;
+      const val = document.createElement('p');
+      val.className = 'text-xs font-medium text-slate-900 truncate';
+      val.textContent = entry.value;
+      val.title = entry.value;
+      box.append(lbl, val);
+      contactItemsEl.appendChild(box);
+    }
+  } else {
+    contactBox.classList.add('hidden');
+  }
 
   document.getElementById('drawer-summary').textContent = verdict.summary || '—';
   appendList(document.getElementById('drawer-strengths'), verdict.strengths);
@@ -371,7 +461,6 @@ export function openInspectionDrawer(result) {
 
   const badgesEl = document.getElementById('drawer-pii-badges');
   clearEl(badgesEl);
-  const detections = Array.isArray(local.detections) ? local.detections : [];
   if (!detections.length) {
     const empty = document.createElement('span');
     empty.className = 'text-xs text-slate-400';
@@ -382,13 +471,17 @@ export function openInspectionDrawer(result) {
       const chip = document.createElement('span');
       const isLayer1 = String(det.layer || '').includes('Capa 1');
       chip.className = `pii-chip ${isLayer1 ? 'pii-chip-layer1' : 'pii-chip-layer2'}`;
-      chip.title = `${det.layer || ''} -> ${det.masked || '[REDACTED]'}`;
+      chip.title = revealed
+        ? `${det.layer || ''} -> ${det.masked || '[REDACTED]'}`
+        : `${det.layer || ''} -> Oculto en modo ciego`;
 
       const lbl = document.createElement('strong');
       lbl.textContent = `${det.label || det.type}:`;
       const val = document.createElement('span');
       val.className = 'truncate max-w-[200px]';
-      val.textContent = String(det.original || '');
+      val.textContent = revealed
+        ? String(det.original || '')
+        : String(det.masked || '[OCULTO]');
       chip.append(lbl, val);
       badgesEl.appendChild(chip);
     }
@@ -396,7 +489,9 @@ export function openInspectionDrawer(result) {
 
   document.getElementById('drawer-blind-cv').textContent = cloud.outbound_blind_cv || '—';
 
-  switchDrawerTab('report');
+  if (!preserveTab) {
+    switchDrawerTab('report');
+  }
   drawer.classList.remove('hidden');
   document.body.classList.add('overflow-hidden');
 }

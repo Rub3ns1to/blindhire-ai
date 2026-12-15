@@ -189,13 +189,41 @@ export function addCandidateToOffer(store, offerId, result, sourceFilename = '')
   const enriched = {
     ...result,
     source_filename: sourceFilename || result.source_filename || '',
-    evaluated_at: result.timestamp || new Date().toISOString()
+    evaluated_at: result.timestamp || new Date().toISOString(),
+    identity_revealed: false
   };
   offer.candidates = [
     enriched,
     ...(offer.candidates || []).filter((c) => c.candidate_id !== enriched.candidate_id)
   ];
   saveStore(store);
+}
+
+export function setCandidateIdentityRevealed(store, offerId, candidateId, revealed) {
+  const offer = store.offers.find((o) => o.id === offerId);
+  if (!offer) return null;
+  const target = (offer.candidates || []).find((c) => c.candidate_id === candidateId);
+  if (!target) return null;
+  target.identity_revealed = Boolean(revealed);
+  saveStore(store);
+  return target;
+}
+
+export function setOfferIdentitiesRevealed(store, offerId, { minScore = 0, revealed = true } = {}) {
+  const offer = store.offers.find((o) => o.id === offerId);
+  if (!offer) return 0;
+  let updated = 0;
+  for (const cand of offer.candidates || []) {
+    const score = Number(cand.rehydrated_verdict?.score || 0);
+    if (score >= minScore) {
+      if (Boolean(cand.identity_revealed) !== Boolean(revealed)) {
+        cand.identity_revealed = Boolean(revealed);
+        updated += 1;
+      }
+    }
+  }
+  saveStore(store);
+  return updated;
 }
 
 export function removeCandidateFromOffer(store, offerId, candidateId) {

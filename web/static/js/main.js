@@ -12,6 +12,8 @@ import {
   getActiveOffer,
   loadStore,
   removeCandidateFromOffer,
+  setCandidateIdentityRevealed,
+  setOfferIdentitiesRevealed,
   updateActiveOffer
 } from './offers.js';
 import { FALLBACK_DEMO_CVS, OFFER_PRESETS } from './presets.js';
@@ -34,7 +36,8 @@ const state = {
   queue: [],
   isRunning: false,
   abortController: null,
-  offerCollapsed: false
+  offerCollapsed: false,
+  inspectedCandidateId: null
 };
 
 function setStatusPill(ok, text, warn = false) {
@@ -143,9 +146,16 @@ function syncSidebarAndTable() {
     minScore,
     query,
     sortBy,
-    onInspect: (candidateResult) => openInspectionDrawer(candidateResult),
+    onInspect: (candidateResult) => {
+      state.inspectedCandidateId = candidateResult.candidate_id;
+      openInspectionDrawer(candidateResult);
+    },
     onRemoveCandidate: (candidateId) => {
       removeCandidateFromOffer(state.store, offer.id, candidateId);
+      if (state.inspectedCandidateId === candidateId) {
+        state.inspectedCandidateId = null;
+        closeInspectionDrawer();
+      }
       syncSidebarAndTable();
     }
   });
@@ -501,9 +511,53 @@ function bindEvents() {
     syncSidebarAndTable();
   });
 
+  document.getElementById('btn-reveal-finalists').addEventListener('click', () => {
+    const offer = getActiveOffer(state.store);
+    const count = setOfferIdentitiesRevealed(state.store, offer.id, { minScore: 7, revealed: true });
+    syncSidebarAndTable();
+    showToast(
+      count > 0
+        ? `Identidad revelada para ${count} finalista(s) con puntuación ≥ 7.`
+        : 'Los finalistas (≥ 7) ya tienen la identidad revelada.',
+      'info'
+    );
+  });
+
+  document.getElementById('btn-hide-all-identities').addEventListener('click', () => {
+    const offer = getActiveOffer(state.store);
+    setOfferIdentitiesRevealed(state.store, offer.id, { minScore: 0, revealed: false });
+    if (state.inspectedCandidateId) {
+      const updated = (offer.candidates || []).find((c) => c.candidate_id === state.inspectedCandidateId);
+      if (updated) openInspectionDrawer(updated, { preserveTab: true });
+    }
+    syncSidebarAndTable();
+  });
+
   // Inspection Drawer events
-  document.getElementById('btn-close-drawer').addEventListener('click', closeInspectionDrawer);
-  document.getElementById('drawer-backdrop').addEventListener('click', closeInspectionDrawer);
+  document.getElementById('btn-toggle-drawer-identity').addEventListener('click', () => {
+    if (!state.inspectedCandidateId) return;
+    const offer = getActiveOffer(state.store);
+    const current = (offer.candidates || []).find((c) => c.candidate_id === state.inspectedCandidateId);
+    if (!current) return;
+    const updated = setCandidateIdentityRevealed(
+      state.store,
+      offer.id,
+      current.candidate_id,
+      !current.identity_revealed
+    );
+    if (updated) {
+      openInspectionDrawer(updated, { preserveTab: true });
+      syncSidebarAndTable();
+    }
+  });
+  document.getElementById('btn-close-drawer').addEventListener('click', () => {
+    state.inspectedCandidateId = null;
+    closeInspectionDrawer();
+  });
+  document.getElementById('drawer-backdrop').addEventListener('click', () => {
+    state.inspectedCandidateId = null;
+    closeInspectionDrawer();
+  });
   document.getElementById('tab-btn-report').addEventListener('click', () => switchDrawerTab('report'));
   document.getElementById('tab-btn-privacy').addEventListener('click', () => switchDrawerTab('privacy'));
   document.getElementById('btn-copy-blind-drawer').addEventListener('click', async () => {
@@ -521,6 +575,7 @@ function bindEvents() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      state.inspectedCandidateId = null;
       closeInspectionDrawer();
     }
   });
