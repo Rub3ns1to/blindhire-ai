@@ -76,21 +76,37 @@ export function renderOffersSidebar(store, { onSelect, onDelete }) {
   }
 }
 
+export function formatDuration(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds || 0)));
+  if (s < 60) return `${s} s`;
+  const mins = Math.floor(s / 60);
+  const remS = s % 60;
+  if (mins < 60) {
+    return `${mins} min ${String(remS).padStart(2, '0')} s`;
+  }
+  const hrs = Math.floor(mins / 60);
+  const remM = mins % 60;
+  return `${hrs} h ${String(remM).padStart(2, '0')} min`;
+}
+
 export function formatEta(seconds) {
   const s = Math.max(0, Math.round(Number(seconds || 0)));
-  if (s === 0) return 'Finalizando...';
+  if (s === 0) return 'Finalizando CV en curso...';
   if (s < 60) return `~${s} s restantes`;
   const mins = Math.floor(s / 60);
   const remS = s % 60;
   if (mins < 60) {
-    return remS >= 15 && mins < 5 ? `~${mins} min ${remS} s restantes` : `~${mins} min restantes`;
+    return `~${mins} min ${String(remS).padStart(2, '0')} s restantes`;
   }
   const hrs = Math.floor(mins / 60);
   const remM = mins % 60;
-  return `~${hrs} h ${remM} min restantes`;
+  return `~${hrs} h ${String(remM).padStart(2, '0')} min restantes`;
 }
 
-export function renderBackgroundJobProgress(job) {
+export function renderBackgroundJobProgress(
+  job,
+  { liveEtaSeconds = null, liveElapsedSeconds = null, liveProgressPct = null } = {}
+) {
   const box = document.getElementById('batch-progress-box');
   const spinner = document.getElementById('batch-progress-spinner');
   const textEl = document.getElementById('batch-progress-text');
@@ -114,10 +130,20 @@ export function renderBackgroundJobProgress(job) {
 
   const total = Number(job.total || 0);
   const processed = Number(job.processed || 0);
-  const pct = Number(job.progress_pct || 0);
+  const pct = job.status === 'running' && liveProgressPct !== null
+    ? Number(liveProgressPct)
+    : Number(job.progress_pct || 0);
   const errors = Number(job.errors || 0);
+  const etaVal = job.status === 'running' && liveEtaSeconds !== null
+    ? Number(liveEtaSeconds)
+    : Number(job.eta_seconds || 0);
+  const elapsedVal = job.status === 'running' && liveElapsedSeconds !== null
+    ? Number(liveElapsedSeconds)
+    : Number(job.elapsed_seconds || 0);
 
-  countsEl.textContent = `${processed} / ${total} CVs · ${pct} %`;
+  countsEl.textContent = job.status === 'running'
+    ? `${processed} / ${total} CVs · ${pct} % · ${formatDuration(elapsedVal)}`
+    : `${processed} / ${total} CVs · ${pct} %`;
   barEl.style.width = `${pct}%`;
 
   if (job.status === 'queued') {
@@ -125,10 +151,10 @@ export function renderBackgroundJobProgress(job) {
     etaEl.textContent = formatEta(job.eta_seconds);
   } else if (job.status === 'running') {
     textEl.textContent = `Procesando en segundo plano (${job.offer_title || 'Oferta'})`;
-    etaEl.textContent = formatEta(job.eta_seconds);
+    etaEl.textContent = formatEta(etaVal);
   } else if (job.status === 'completed') {
     textEl.textContent = `Lote completado (${job.completed || 0} evaluados)`;
-    etaEl.textContent = `${Math.round(Number(job.elapsed_seconds || 0))} s totales`;
+    etaEl.textContent = `Completado en ${formatDuration(job.elapsed_seconds)}`;
   } else if (job.status === 'cancelled') {
     textEl.textContent = `Lote detenido (${job.completed || 0} evaluados)`;
     etaEl.textContent = 'Cancelado';

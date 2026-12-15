@@ -49,6 +49,13 @@ const state = {
   isSubmitting: false,
   activeJobId: null,
   pollTimer: null,
+  tickTimer: null,
+  latestJob: null,
+  etaAnchorMs: 0,
+  etaAnchorJobId: null,
+  etaAnchorProcessed: -1,
+  baseEtaSeconds: 0,
+  baseElapsedSeconds: 0,
   offerCollapsed: false,
   inspectedCandidateId: null
 };
@@ -264,10 +271,79 @@ function stopPolling() {
   }
 }
 
+function stopLiveTicker() {
+  if (state.tickTimer !== null) {
+    clearInterval(state.tickTimer);
+    state.tickTimer = null;
+  }
+}
+
+function renderTickFrame() {
+  const job = state.latestJob;
+  if (!job || job.status !== 'running') {
+    stopLiveTicker();
+    return;
+  }
+  const deltaSec = Math.max(0, (Date.now() - state.etaAnchorMs) / 1000);
+  const liveEtaSeconds = Math.max(0, Math.round(state.baseEtaSeconds - deltaSec));
+  const liveElapsedSeconds = Math.round(state.baseElapsedSeconds + deltaSec);
+  const avg = Math.max(5, Number(job.avg_seconds_per_cv || 20));
+  const fraction = Math.min(0.9, deltaSec / avg);
+  const total = Math.max(1, Number(job.total || 1));
+  const processed = Number(job.processed || 0);
+  const liveProgressPct = Math.min(99, Math.round(((processed + fraction) / total) * 100));
+
+  renderBackgroundJobProgress(job, {
+    liveEtaSeconds,
+    liveElapsedSeconds,
+    liveProgressPct
+  });
+}
+
+function startLiveTicker() {
+  if (state.tickTimer !== null) return;
+  state.tickTimer = setInterval(renderTickFrame, 1000);
+}
+
+function syncTickerWithJob(job) {
+  if (!job) {
+    state.latestJob = null;
+    stopLiveTicker();
+    renderBackgroundJobProgress(null);
+    return;
+  }
+
+  state.latestJob = job;
+
+  if (job.status === 'running') {
+    const processedChanged =
+      job.job_id !== state.etaAnchorJobId ||
+      Number(job.processed || 0) !== state.etaAnchorProcessed ||
+      state.etaAnchorMs === 0;
+
+    if (processedChanged) {
+      state.etaAnchorJobId = job.job_id;
+      state.etaAnchorProcessed = Number(job.processed || 0);
+      state.etaAnchorMs = Date.now();
+      state.baseEtaSeconds = Number(job.eta_seconds || 0);
+      state.baseElapsedSeconds = Number(job.elapsed_seconds || 0);
+    }
+
+    startLiveTicker();
+    renderTickFrame();
+  } else {
+    stopLiveTicker();
+    state.etaAnchorJobId = null;
+    state.etaAnchorProcessed = -1;
+    state.etaAnchorMs = 0;
+    renderBackgroundJobProgress(job);
+  }
+}
+
 async function pollJobOnce(jobId) {
   try {
     const job = await fetchBatchJob(jobId);
-    renderBackgroundJobProgress(job);
+    syncTickerWithJob(job);
 
     if (Array.isArray(job.results) && job.results.length) {
       const targetOfferId = job.offer_id || getActiveOffer(state.store).id;
@@ -331,7 +407,7 @@ async function syncRecentBatchesOnBoot() {
     }
 
     if (activeJob) {
-      renderBackgroundJobProgress(activeJob);
+      syncTickerWithJob(activeJob);
       startPolling(activeJob.job_id);
     }
   } catch {
@@ -383,7 +459,7 @@ async function submitBatchInBackground() {
     // Clear staged filenames immediately so nothing remains visible in UI
     state.queue = [];
     syncQueueUI();
-    renderBackgroundJobProgress(job);
+    syncTickerWithJob(job);
     showToast(
       `Lote de ${job.total} CV(s) enviado a la cola en segundo plano (orden aleatorio). Puedes cerrar la pestaña si lo deseas.`,
       'info'
